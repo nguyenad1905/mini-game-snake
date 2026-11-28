@@ -3,6 +3,7 @@ import type { AgentDecision, AgentStateView, TokenUsage } from '../core/agent/ty
 import type { DecisionReason, DecisionSource } from '../core/planner/certify';
 import type { MoveMetrics } from '../core/planner/heuristic';
 import type { Direction } from '../core/types';
+import { JEV_SESSION_HEADER } from './session';
 
 const DIRECTIONS: readonly Direction[] = ['up', 'right', 'down', 'left'];
 const REASONS: readonly DecisionReason[] = [
@@ -59,10 +60,16 @@ function toUsage(value: unknown): TokenUsage | null {
 }
 
 /** Requests one decision through the local proxy; never handles a key. */
-export async function fetchJevDecision(view: AgentStateView): Promise<AgentDecision> {
+export async function fetchJevDecision(
+  view: AgentStateView,
+  sessionId: string,
+): Promise<AgentDecision> {
   const response = await fetch(JEV_MOVE_PATH, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      [JEV_SESSION_HEADER]: sessionId,
+    },
     body: JSON.stringify({ state: view }),
   });
   if (!response.ok) throw new Error(`jev proxy returned ${response.status}`);

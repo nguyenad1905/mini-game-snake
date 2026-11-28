@@ -9,6 +9,7 @@ import {
 import type { AgentDecision, AgentLoop } from '../../src/core/agent/types';
 import { GRID_H, GRID_W, START_LENGTH } from '../../src/core/constants';
 import { createGame, start, step } from '../../src/core/engine';
+import { isCycleAligned } from '../../src/core/planner/cycle';
 import { createRng } from '../../src/core/random';
 import { buildAgentSnapshot, exposeAgentState, exposeTestState } from '../../src/testBridge';
 import type { SnakeStateSnapshot } from '../../src/testBridge';
@@ -92,7 +93,9 @@ describe('agent loop', () => {
     const candidate = candidateFor(state, { action: 'up', stateTick: state.tick, source: 'jev' });
     applyDecision(state, loop, candidate);
     expect(state.queued).not.toContain('up');
-    expect(loop.stats.vetoes).toBe(1);
+    // An illegal prefetched move is stale, not a certifier veto.
+    expect(loop.stats.vetoes).toBe(0);
+    expect(loop.stats.errors).toBe(1);
     expect(loop.lastDecision?.action).toBe('down');
     expect(['planner', 'forced']).toContain(loop.lastDecision?.source);
   });
@@ -119,7 +122,8 @@ describe('agent loop', () => {
     const candidate = candidateFor(state, { action: 'left', stateTick: state.tick, source: 'jev' });
     applyDecision(state, loop, candidate);
     expect(state.queued).not.toContain('left');
-    expect(loop.stats.vetoes).toBe(1);
+    expect(loop.stats.vetoes).toBe(0);
+    expect(loop.stats.errors).toBe(1);
     expect(loop.lastDecision?.source).toBe('planner');
   });
 
@@ -130,22 +134,123 @@ describe('agent loop', () => {
     const stale = candidateFor(state, { stateTick: state.tick - 1, source: 'jev' });
     applyDecision(state, loop, stale);
     expect(loop.stats.errors).toBe(1);
+    expect(loop.stats.vetoes).toBe(0);
     expect(loop.lastDecision?.source).toBe('planner');
   });
 
-  it('counts a vetoed but safe model move', () => {
+  it('counts a stale veto as an error, never as a veto', () => {
     const state = createGame();
     start(state);
     const loop = playingLoop();
-    const rejected = candidateFor(state, {
-      action: 'up',
-      stateTick: state.tick,
-      source: 'jev',
+    const staleVeto = candidateFor(state, {
+      action: 'right',
+      proposed: 'up',
       accepted: false,
+      reason: 'breaks-cycle',
+      source: 'jev-veto',
+      certified: 'right',
+      stateTick: state.tick - 1,
     });
-    applyDecision(state, loop, rejected);
+    applyDecision(state, loop, staleVeto);
+    expect(loop.stats.errors).toBe(1);
+    expect(loop.stats.vetoes).toBe(0);
+    expect(loop.lastDecision?.source).toBe('planner');
+  });
+
+  it('executes the certified move instead of a vetoed proposal (real proxy payload)', () => {
+    const state = createGame();
+    start(state);
+    const loop = playingLoop();
+    // Exact shape returned by the T6 proxy for a rejected Jev choice (§3.4).
+    const vetoed = candidateFor(state, {
+      action: 'up',
+      proposed: 'up',
+      accepted: false,
+      reason: 'breaks-cycle',
+      source: 'jev-veto',
+      certified: 'right',
+      stateTick: state.tick,
+    });
+    applyDecision(state, loop, vetoed);
+
     expect(loop.stats.vetoes).toBe(1);
-    expect(loop.lastDecision?.action).toBe('up');
+    expect(loop.stats.errors).toBe(0);
+    expect(state.queued).not.toContain('up');
+    expect(loop.lastDecision?.source).toBe('jev-veto');
+    expect(loop.lastDecision?.reason).toBe('breaks-cycle');
+    expect(loop.lastDecision?.action).toBe('right');
+    expect(loop.lastDecision?.certified).toBe('right');
+    expect(loop.lastDecision?.accepted).toBe(false);
+    expect(isCycleAligned(state)).toBe(true);
+  });
+
+  it('uses the planner move when a veto carries no certified hint', () => {
+    const state = createGame();
+    start(state);
+    const loop = playingLoop();
+    const vetoed = candidateFor(state, {
+      action: 'up',
+      proposed: 'up',
+      accepted: false,
+      reason: 'illegal',
+      source: 'jev-veto',
+      certified: null,
+      stateTick: state.tick,
+    });
+    applyDecision(state, loop, vetoed);
+
+    expect(loop.stats.vetoes).toBe(1);
+    expect(loop.lastDecision?.source).toBe('jev-veto');
+    expect(loop.lastDecision?.action).toBe('right');
+  });
+
+  it('does not claim a certified move when the vetoed state is off-cycle', () => {
+    const state = createGame();
+    start(state);
+    // A snake that already left the Hamiltonian cycle: the planner can only
+    // offer a heuristic move, so `certified` must stay null (§3.4/§3.8).
+    state.snake = [
+      { x: 5, y: 5 },
+      { x: 5, y: 6 },
+      { x: 6, y: 6 },
+    ];
+    state.direction = 'up';
+    const loop = playingLoop();
+    const plannerMove = plannerDecision(state).action;
+    const vetoed = candidateFor(state, {
+      action: 'right',
+      proposed: 'up',
+      accepted: false,
+      reason: 'illegal',
+      source: 'jev-veto',
+      certified: 'up',
+      stateTick: state.tick,
+    });
+    applyDecision(state, loop, vetoed);
+
+    expect(isCycleAligned(state)).toBe(false);
+    expect(loop.stats.vetoes).toBe(1);
+    expect(loop.lastDecision?.source).toBe('jev-veto');
+    expect(loop.lastDecision?.action).toBe(plannerMove);
+    expect(loop.lastDecision?.certified).toBeNull();
+  });
+
+  it('still applies planner and forced decisions that legitimately have accepted=false', () => {
+    const state = createGame();
+    start(state);
+    const loop = playingLoop();
+
+    const planner = candidateFor(state, { stateTick: state.tick });
+    applyDecision(state, loop, planner);
+    expect(loop.stats.vetoes).toBe(0);
+    expect(loop.lastDecision?.source).toBe('planner');
+    expect(loop.lastDecision?.action).toBe('right');
+
+    state.queued = [];
+    const forced = candidateFor(state, { source: 'forced', reason: 'forced', stateTick: state.tick });
+    applyDecision(state, loop, forced);
+    expect(loop.stats.vetoes).toBe(0);
+    expect(loop.lastDecision?.source).toBe('forced');
   });
 
   it('honours mode, budget and the safe sampling interval', () => {
