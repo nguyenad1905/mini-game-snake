@@ -1,0 +1,185 @@
+# Mini Game Snake — Phase 1
+
+Game **Rắn Săn Mồi (Snake)** chạy trên web: lưới **20x20**, viết bằng **TypeScript + Vite**, vẽ bằng **HTML5 Canvas**.
+
+Phase 1 là một bản build **sáng tạo mới 100%**: toàn bộ mã nguồn được viết mới cho repo này, không sao chép, không port từ bất kỳ dự án Snake nào trước đây. Lớp logic (`src/core`) là **thuần TypeScript, không phụ thuộc DOM**, nên toàn bộ unit test chạy được trong môi trường Node mà không cần trình duyệt.
+
+> Tài liệu này là **hợp đồng (contract)** cho harness auto-test của Phase 2: mọi testid, tên field, giá trị mặc định và port đều được mô tả chính xác theo code hiện tại.
+
+---
+
+## 1. Yêu cầu môi trường
+
+| Thành phần | Yêu cầu |
+|---|---|
+| Node.js | `^20.19.0 \|\| >=22.12.0` (theo `engines` của Vite 8) |
+| Node.js (cho Vitest 5) | `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0` — nên dùng **Node >= 22.12** |
+| npm | Đi kèm Node (>= 10) |
+
+Không cần trình duyệt, không cần jsdom/happy-dom cho phần test.
+
+## 2. Cài đặt & chạy
+
+```bash
+# cài dependency
+npm install
+
+# dev server (Vite), mặc định http://localhost:5173
+npm run dev
+
+# build production -> dist/
+npm run build
+
+# serve lại bản build trong dist/ (mặc định http://localhost:4173)
+npm run preview
+
+# unit test (Vitest, environment: node)
+npm test
+
+# unit test ở chế độ watch
+npm run test:watch
+
+# kiểm tra type (không emit)
+npm run typecheck
+```
+
+`npm run build` chạy `tsc --noEmit && vite build`, nên lệnh này đã bao gồm cả bước typecheck.
+
+## 3. Điều khiển
+
+| Phím | Hành vi |
+|---|---|
+| `ArrowUp` / `ArrowDown` / `ArrowLeft` / `ArrowRight` | Đổi hướng rắn (được đệm, áp dụng ở tick kế tiếp) |
+| `W` / `A` / `S` / `D` | Tương đương Arrow keys (chấp nhận cả chữ thường và hoa) |
+| `Space` | Toggle pause/resume; nếu ván đang ở trạng thái `start` thì phím này bắt đầu ván |
+| `R` | Restart nhanh (reset rắn, điểm, tick; giữ high score) |
+
+Phím mũi tên và `WASD` chỉ được ghi nhận khi ván đang `playing`; khi đang nhập vào ô text (`INPUT`, `TEXTAREA`, `SELECT`, `contenteditable`) các phím tắt bị bỏ qua.
+
+## 4. Test hook trong DOM — `data-testid`
+
+Có đúng **6 testid** cho HUD, dùng để harness điều khiển và quan sát ván:
+
+| testid | Ý nghĩa |
+|---|---|
+| `start-btn` | Nút bắt đầu ván (hiện khi status = start) |
+| `pause-btn` | Nút pause/resume (hiện khi playing và paused; nhãn Pause/Resume) |
+| `restart-btn` | Nút restart (luôn hiện) |
+| `score` | Điểm hiện tại |
+| `high-score` | Điểm cao nhất |
+| `game-status` | Trạng thái: `START`/`PLAYING`/`PAUSED`/`GAME OVER` (+ thuộc tính `data-status` viết thường) |
+
+Ghi rõ:
+
+- `data-status` trên `game-status` mang giá trị **`start` | `playing` | `paused` | `gameover`** (viết thường, không dấu, không khoảng trắng) — dùng thuộc tính này để assert, không phụ thuộc text hiển thị.
+- `start-btn` chỉ hiện khi `status === 'start'`.
+- `pause-btn` hiện ở **cả** `playing` **và** `paused`; nhãn đổi `Pause` ↔ `Resume` theo trạng thái.
+- `restart-btn` luôn hiện.
+- `score` và `high-score` chứa số nguyên ở dạng text.
+- Ngoài 6 testid trên, thẻ `<canvas>` còn mang `data-testid="board"` (dùng để tìm canvas trong `src/main.ts`; không phải testid HUD).
+
+## 5. Test hook trong JS — `window.__SNAKE_STATE__`
+
+`window.__SNAKE_STATE__` là một **getter chỉ-đọc**. Mỗi lần đọc, getter trả về một **snapshot deep-clone + đóng băng (deep-frozen)** của state hiện tại:
+
+- `snake` được clone thành mảng mới, mỗi ô thành object mới `{x, y}` rồi `Object.freeze`.
+- `food` được clone + freeze, hoặc `null`.
+- `grid` là object mới `{w, h}` được freeze.
+- Object ngoài cùng cũng được `Object.freeze`.
+
+⇒ Harness **không thể mutate state sống**; mọi lần đọc đều là ảnh chụp độc lập, không chia sẻ tham chiếu với state đang chạy.
+
+| Field | Kiểu | Ý nghĩa |
+|---|---|---|
+| `status` | `'start' \| 'playing' \| 'paused' \| 'gameover'` | Trạng thái ván |
+| `score` | `number` | Điểm hiện tại |
+| `highScore` | `number` | Điểm cao nhất đã lưu |
+| `direction` | `'up' \| 'down' \| 'left' \| 'right'` | Hướng đang đi (đã áp dụng) |
+| `tick` | `number` | Số tick đã chạy |
+| `deathReason` | `'wall' \| 'self' \| 'filled' \| null` | Nguyên nhân kết thúc ván |
+| `grid` | `{ readonly w: number; readonly h: number }` | Kích thước lưới, luôn là `{w: 20, h: 20}` |
+| `snake` | `readonly Readonly<{x: number, y: number}>[]` | Các ô thân rắn, **`[0]` là đầu**, phần tử cuối là đuôi |
+| `food` | `Readonly<{x: number, y: number}> \| null` | Vị trí mồi, `null` khi bảng đã kín |
+
+Lưu ý: `random` (nguồn ngẫu nhiên) và `storage` (bộ nhớ) là chi tiết nội bộ, **không** được lộ ra snapshot.
+
+## 6. Tham số URL `?tickMs=<number>`
+
+| Trường hợp | Kết quả |
+|---|---|
+| Không có `?tickMs` | `150` ms (mặc định) |
+| `?tickMs=50` | `50` ms — chạy nhanh khi test |
+| `?tickMs=500` | `500` ms — quan sát chậm |
+| `?tickMs=abc`, `?tickMs=0`, `?tickMs=-1`, rỗng | `150` ms (giá trị không hợp lệ → mặc định) |
+| `?tickMs=10` | `20` ms (clamp cận dưới) |
+| `?tickMs=99999` | `5000` ms (clamp cận trên) |
+
+Tóm lại: giá trị hợp lệ được **clamp vào khoảng `[20, 5000]` ms**; thiếu hoặc sai thì dùng `150` ms.
+
+```bash
+# ví dụ chạy nhanh để test
+http://localhost:5173/?tickMs=50
+```
+
+Vòng lặp dùng `setTimeout` theo đúng `tickMs`, nên nhịp chơi không phụ thuộc frame rate của trình duyệt.
+
+## 7. Luật chơi
+
+- Rắn khởi tạo dài **3** ô ở giữa bảng, hướng `right`.
+- Ăn mồi: **+1 điểm**, thân rắn **dài thêm 1** (không bỏ ô đuôi trong tick ăn mồi), mồi mới được spawn ở một ô trống.
+- Thua khi **đâm tường** (`deathReason = 'wall'`) hoặc **tự cắn thân** (`deathReason = 'self'`); nếu bảng kín thì `deathReason = 'filled'` và `food = null`.
+- Điểm cao nhất lưu trong **`localStorage`**, key đúng là **`snake.highScore`**. Chỉ ghi khi điểm mới lớn hơn giá trị đã lưu. Khi `localStorage` bị chặn (mở bằng `file://`, private mode, sandbox), game tự fallback sang bộ nhớ in-memory và không crash.
+- Máy trạng thái: **Start → Playing ⇄ Pause**, và **Game Over** khi chết. `restart-btn` / phím `R` đưa ván về lại `start` (điểm = 0, tick = 0) và giữ nguyên high score.
+
+## 8. Cấu trúc thư mục
+
+```text
+mini-game-snake/
+├─ index.html            # markup HUD + nút + <canvas data-testid="board">
+├─ src/
+│  ├─ core/              # logic thuần TS, KHÔNG DOM (được test trong Node)
+│  │  ├─ types.ts        # Cell, Direction, GameStatus, GameState, StorageLike
+│  │  ├─ constants.ts    # GRID_W/H = 20, tick ms, HIGH_SCORE_KEY
+│  │  ├─ random.ts       # createRng(seed) — mulberry32, deterministic
+│  │  ├─ food.ts         # getFreeCells / spawnFood
+│  │  ├─ engine.ts       # createGame / step / start / pause / resume / restart
+│  │  ├─ input.ts        # input buffer FIFO tối đa 2
+│  │  └─ score.ts        # readHighScore / writeHighScore qua StorageLike
+│  ├─ platform/          # adapter ra ngoài: storage / clock / urlParams
+│  ├─ ui/                # canvas renderer, HUD, keyboard, palette
+│  ├─ main.ts            # composition root: parse URL, tạo state, loop, bind UI
+│  └─ testBridge.ts      # window.__SNAKE_STATE__ (getter, snapshot deep-clone + freeze)
+└─ tests/unit/           # unit test Vitest (environment: node)
+```
+
+## 9. Kiến trúc & quyết định thiết kế
+
+- **Tách core khỏi DOM.** Toàn bộ luật chơi nằm trong `src/core` và chỉ dùng dữ liệu thuần (object, mảng, hàm). Nhờ vậy core được unit test trong Node, không cần trình duyệt, không cần jsdom; `tests/unit/purity.test.ts` tự đọc source của mọi file trong `src/core` và chặn nếu lọt `window` / `document` / `localStorage` / `requestAnimationFrame` / `HTMLCanvasElement` / `navigator`, hoặc nếu core import từ `src/ui` / `src/platform`.
+- **Adapter cho mọi thứ cần môi trường.** `localStorage` đi qua `StorageLike` (`src/platform/storage.ts`), nhịp chơi đi qua `src/platform/clock.ts`, tham số URL đi qua `src/platform/urlParams.ts`. Core chỉ biết interface, không biết API trình duyệt.
+- **Input buffer FIFO tối đa 2 phần tử.** Hướng mới luôn được so sánh với **phần tử cuối cùng** của hàng đợi (nếu hàng đợi rỗng thì so với hướng đang đi): trùng hướng thì bỏ qua, hướng đối diện thì từ chối, hàng đợi đầy (2) thì từ chối, tuyệt đối không ghi đè `queued[0]`. Nhờ vậy chuỗi `Right → Up → Left` trong cùng một tick vẫn an toàn (tick 1 đi `Up`, tick 2 đi `Left`), và rắn **không bao giờ quay 180° tự cắn cổ**. Hàng đợi được áp dụng **mỗi tick đúng một hướng**.
+- **Render tách khỏi state.** `src/ui/renderer.ts` chỉ vẽ lên `CanvasRenderingContext2D` được truyền vào, không tự tìm phần tử DOM.
+- **Bảng màu dễ nhận dạng cho AI.** Nền `#111827`, lưới `#1f2937`, thân `#3b82f6` (xanh, bo góc), đầu `#facc15` (vàng, có 2 mắt đen), mồi `#ef4444` (đỏ, hình tròn) — phân biệt được bằng cả màu lẫn hình dạng. Canvas 600x600, ô 30px.
+
+## 10. Lệnh test & trạng thái
+
+```bash
+npm test          # vitest run — toàn bộ unit test, environment: node
+npm run test:watch
+npm run typecheck # tsc --noEmit
+npm run build     # tsc --noEmit && vite build -> dist/
+```
+
+`npm test` chạy **unit test trong môi trường Node**: không cần trình duyệt, không cần jsdom/happy-dom, không cần Playwright. Các nhóm test hiện có:
+
+- `engine.test.ts` — vòng đời ván, ăn mồi, đâm tường, tự cắn, bảng kín, high score, restart.
+- `food.test.ts` — mồi không đè thân, tính tất định, bảng kín.
+- `input.test.ts` — input buffer FIFO chống đảo 180° (3 case bắt buộc: `Right→Left`, `Right→Up→Left`, `Right→Up→Down`).
+- `score.test.ts` — đọc/ghi high score qua `StorageLike`, storage lỗi không crash.
+- `urlParams.test.ts` — parse `?tickMs` và clamp.
+- `purity.test.ts` — canh giữ ranh giới `src/core` ↔ DOM.
+
+## 11. Ghi chú cho Phase 2
+
+- Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 6 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs`.
+- Phase 2 sẽ bổ sung phần **gọi model** (tích hợp Jev API), planner, replay JSON và benchmark CLI — những phần này **không** nằm trong Phase 1.
+- Harness nên điều khiển ván bằng `data-testid` + phím bàn phím (Arrow/WASD/Space/R) và đọc trạng thái qua `window.__SNAKE_STATE__`; không được sửa trực tiếp state sống (snapshot đã đóng băng).
