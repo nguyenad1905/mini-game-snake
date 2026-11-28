@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -33,11 +33,18 @@ const REQUIRED_CORE_FILES = [
 /** Matches the module specifier of every import statement. */
 const IMPORT_PATTERN = /(?:^|\n)\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 
-function listCoreFiles(): string[] {
-  return readdirSync(CORE_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
-    .map((entry) => entry.name)
-    .sort();
+/** Lists every TypeScript file under src/core, including nested modules. */
+function listCoreFiles(directory: string = CORE_DIR): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      const nested = listCoreFiles(resolve(directory, entry.name));
+      files.push(...nested.map((name) => join(entry.name, name)));
+    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
+      files.push(entry.name);
+    }
+  }
+  return files.sort();
 }
 
 function readCoreFile(name: string): string {
@@ -126,6 +133,12 @@ describe('src/core purity', () => {
     expect(coreFiles.length).toBeGreaterThan(0);
   });
 
+  it('covers nested planner modules in the purity guard', () => {
+    for (const module of ['cycle', 'legal', 'heuristic', 'certify']) {
+      expect(coreFiles).toContain(join('planner', `${module}.ts`));
+    }
+  });
+
   it.each(coreFiles)('%s does not use browser identifiers', (fileName) => {
     const code = stripCommentsAndLiterals(readCoreFile(fileName));
 
@@ -144,7 +157,7 @@ describe('src/core purity', () => {
     for (const specifier of listImportSpecifiers(source)) {
       if (!specifier.startsWith('.')) continue;
 
-      const target = resolve(CORE_DIR, specifier);
+      const target = resolve(dirname(resolve(CORE_DIR, fileName)), specifier);
       expect(
         isInsideDirectory(target, UI_DIR) || isInsideDirectory(target, PLATFORM_DIR),
         `${fileName} must not import "${specifier}" from src/ui or src/platform`,
