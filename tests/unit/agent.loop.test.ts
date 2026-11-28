@@ -160,6 +160,7 @@ describe('agent loop', () => {
     expect(loop.lastDecision?.source).toBe('jev-veto');
     expect(loop.lastDecision?.reason).toBe('breaks-cycle');
     expect(loop.lastDecision?.action).toBe('right');
+    expect(loop.lastDecision?.certified).toBe('right');
     expect(loop.lastDecision?.accepted).toBe(false);
     expect(isCycleAligned(state)).toBe(true);
   });
