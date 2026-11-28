@@ -9,3 +9,7 @@ coverage/
 .agents/
 .playwright-mcp/
 
+# Biến môi trường — KHÔNG BAO GIỜ commit (chứa TYPESAFE_API_KEY)
+.env
+.env.*
+!.env.example
