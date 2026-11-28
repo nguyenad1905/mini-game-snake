@@ -229,6 +229,7 @@ agentLoop(state, { moveProvider, tickMs, onDecision }):
 
 Quy tắc bắt buộc:
 - **Prefetch 1 quyết định**: sau khi dùng quyết định hiện tại, **ngay lập tức** gọi `moveProvider` cho state kế tiếp và để nó "nổi" trong khi game vẫn tick ⇒ độ trễ mạng **không cộng** vào thời gian chơi. Quyết định cũ đến muộn ⇒ **bỏ** (state đã đổi) và dùng fallback planner.
+- **Validate lại lúc áp dụng**: dù quyết định được prefetch từ state trước, **luôn** re-validate trên state hiện tại trước khi apply (nước đi còn hợp lệ? còn là hợp lệ không? có phải hướng đối diện không?) — nếu không còn hợp lệ ⇒ **bỏ quyết định cũ** ⇒ dùng nước đi planner tính lại từ state hiện tại. Không bao giờ apply một quyết định đã cũ.
 - **Luôn có planner làm fallback**: nếu `moveProvider` lỗi (network, 5xx, timeout) hoặc quyết định đến muộn ⇒ **dùng nước đi planner** ⇒ game **không bao giờ đứng**, và vẫn an toàn. Lỗi được ghi vào `stats` và panel.
 - `applyDirection` của Phase 1 **từ chối** hướng đối diện và từ chối khi hàng đợi đầy 2 phần tử ⇒ agent phải **chờ hàng đợi rỗng** (`state.queued.length === 0`) trước khi yêu cầu nước đi mới; nếu không, nước đi của Jev có thể bị **bỏ rơi âm thầm** và rắn đi sai hướng (bug rất dễ mắc, phải có test).
 - `step()` chỉ chạy khi `status === 'playing'` ✔ (đã có sẵn trong engine).
@@ -447,7 +448,7 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
 |---|---|---|---|
 | **T4** | Planner/Certifier thuần TS | `src/core/planner/**`, `tests/unit/planner.*.test.ts` | `buildCycle(20,20)` gồm đúng 400 ô khép kín; **`createGame()` mặc định phải `isCycleAligned === true`**; `certifiedCycleMove` trả `'right'`; `legalMoves` khớp luật engine (kể cả ô đuôi sẽ rút); heuristic xếp hạng đúng 4 tiêu chí; **hướng lowercase xuyên suốt**; `npm test` xanh; `purity.test.ts` mở rộng phủ `core/planner` |
 | **T5** | Agent loop + chế độ + UI panel | `src/core/agent/**`, `src/platform/{jevClient,seed}.ts`, `src/platform/urlParams.ts`, `src/ui/{hud,agentPanel}.ts`, `src/testBridge.ts`, `index.html` | `?mode=planner` chơi tự động tới khi lấp đầy bàn (397) trong browser; **prefetch 1 quyết định + nhịp tick không bị mạng chặn**; **lỗi mạng ⇒ fallback planner, game không đứng**; agent **không** gửi nước đi khi FIFO đầy (test bắt buộc); `window.__SNAKE_AGENT__` deep-frozen; **panel quyết định** hiển thị source/reason/latency/token; `__SNAKE_STATE__` **không đổi hành vi** |
-| **T6** | Proxy Jev + config + dev plugin | `server/**`, `tsconfig.server.json`, `.env.example`, `.gitignore`, `tests/integration/jevProxy.test.ts` | Proxy bind `127.0.0.1`; key chỉ đọc từ env, **không** log, **không** trả về client; đủ mã lỗi 400/413/415/422/**429**/502/503/504 có test; **budget `maxCalls`** vượt ⇒ 429 + agent fallback; test dùng **stub server**, không gọi network thật; `.env` được ignore; **dev chạy qua Vite plugin** (không CORS) |
+| **T6** | Proxy Jev + config + dev plugin | `server/**`, `tsconfig.server.json`, `tests/integration/jevProxy.test.ts` | Proxy bind `127.0.0.1`; key chỉ đọc từ env, **không** log, **không** trả về client; đủ mã lỗi 400/413/415/422/**429**/502/503/504 có test; **budget `maxCalls`** vượt ⇒ 429 + agent fallback; test dùng **stub server**, không gọi network thật; đọc key từ `.env` theo `server/config.ts` (`.env`/`.env.example` do **Guard-Bot** sở hữu, xem §13); **dev chạy qua Vite plugin** (không CORS) |
 | **T7** | Benchmark + replay (bằng Vitest) | `src/core/agent/{bench,replay}.ts`, `tests/bench/*.test.ts` | `tests/bench` assert **100/100 ván đạt 397** và `apiCalls = 0`; replay JSON phát lại khớp `final` từng trường; **không thêm dependency** (không `tsx`, không `--experimental-strip-types`) |
 | **T8** | Tích hợp + tài liệu + CI | `src/main.ts`, `README.md`, `.github/workflows/ci.yml` | `?mode=jev` chạy được với proxy + key thật (kiểm thử tay, có log); `?jev=force` chạy được và hiển thị đúng số lần gọi; README cập nhật đầy đủ contract Phase 2 (testid, `__SNAKE_AGENT__`, URL params, mã lỗi, cách chạy server/budget); CI xanh: typecheck app + server, test, build app + server, quét secret, no-network; PR mở về `main` |
 
@@ -610,3 +611,21 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 - Tên thư mục: bản chuẩn dùng `src/core/planner/` + `src/core/agent/` (đúng quy ước lớp của Phase 1: **logic thuần TS nằm trong `core`**, I/O ở `platform`); bản Dev-Bot dùng `src/auto/` — nếu triển khai theo hướng đó sẽ phá ranh giới lớp mà `purity.test.ts` của Phase 1 đang bảo vệ.
 - Cờ URL: bản chuẩn dùng `?mode=human|planner|jev` + `?jev=auto|force|safe` + `?maxCalls=`; bản Dev-Bot dùng `?auto=off|master|jev|greedy` — **dùng bản chuẩn** để tránh hai bộ tên cùng tồn tại.
 - Số task: 5 (T4..T8) bản chuẩn vs 4 (T1..T4) bản Dev-Bot — **dùng bản chuẩn**; mapping: T4↔T1, T5↔T1/T3, T6↔T2, T7↔T4, T8↔T4.
+
+---
+
+## 13. Phân công sở hữu file (chống trùng file)
+
+| Người | Sở hữu file | Không được đụng |
+|---|---|---|
+| **Guard-Bot** | `docs/plan/PLAN-phase2-jev.md` (bản chuẩn), `.gitignore`, `.env.example`, `scripts/check-secrets.mjs`, `.github/workflows/ci.yml` (chỉ phần CI gate) | `src/**`, `tests/**` (trừ khi owner yêu cầu viết test guard) |
+| **Lead-Bot** | `docs/plan/REVIEW-phase2-jev-lead.md` (review + đề xuất + 5 assert "neo" N1..N5 **dưới dạng đặc tả**), `docs/plan/REVIEW-*.md` | `src/**`, `tests/**`, `docs/plan/PLAN-phase2-jev.md`, `.env*` |
+| **Dev-Bot** | Toàn bộ `src/**`, `tests/**`, `server/**`, `tsconfig.server.json`, `index.html`, `README.md` (phần Phase 2), `package.json` | `docs/plan/PLAN-phase2-jev.md`, `.gitignore`, `.env*` |
+
+Quy tắc:
+1. **Một file = một người sở hữu.** Muốn đổi file của người khác ⇒ **PR riêng** có ghi rõ lý do, hoặc hỏi owner.
+2. **Không ghi đè file đã commit của người khác** (đã có tiền lệ: bản plan của Guard-Bot bị ghi đè nhầm rồi phải `git checkout` khôi phục). Nếu cần sửa ⇒ tạo file riêng hoặc PR riêng.
+3. Test "neo" N1..N5 của Lead-Bot: **đặc tả bằng văn bản** trong file review; implementer (Dev-Bot) chuyển thành `tests/unit/planner.cycle.test.ts`. Nếu Lead-Bot muốn viết test thật ⇒ chỉ được sở hữu **file riêng** `tests/unit/planner.cycle.anchor.test.ts` (không ai đụng tới), và PR phải xanh.
+4. File `.env` (có key thật) **không bao giờ** commit; `.env.example` là bản mẫu không có giá trị.
+
+
