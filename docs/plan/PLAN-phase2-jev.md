@@ -651,6 +651,8 @@ Quy tắc:
 1. **Một file = một người sở hữu.** Muốn đổi file của người khác ⇒ **PR riêng** có ghi rõ lý do, hoặc hỏi owner.
 2. **Không ghi đè file đã commit của người khác** (đã có tiền lệ: bản plan của Guard-Bot bị ghi đè nhầm rồi phải `git checkout` khôi phục). Nếu cần sửa ⇒ tạo file riêng hoặc PR riêng.
 3. Test "neo" N1..N5 của Lead-Bot: **đặc tả bằng văn bản** trong file review (`docs/plan/REVIEW-phase2-jev-lead.md`); implementer (Dev-Bot) chuyển thành `tests/unit/planner.cycle.test.ts` — **đây là bản test chính, phải xanh và nằm trong `npm test`**. Lead-Bot có thể viết thêm bản kiểm chứng **độc lập** tại `tests/unit/planner.cycle.anchor.test.ts` **sau khi T4 đã có `src/core/planner/`** (không tạo file import module chưa tồn tại ⇒ CI đỏ, vi phạm luật "CI phải xanh"); file anchor **không thay thế** test của implementer, và PR phải xanh.
+   - **Thời điểm copy (đã chốt): copy sau T5**, không phải sau T4 — vì `src/core/agent/` chỉ tồn tại từ T5, copy ở T4 thì N5 chỉ quét `planner/` ⇒ phạm vi kiểm thu không đầy đủ. Anchor **không phải điều kiện để merge T4** (T4 đã có bản test chính của implementer).
+   - Nếu owner muốn copy **sớm hơn** (ở T4): phải ghi rõ trong comment PR là phần quét `agent/` **SKIPPED** (có chủ đích, không phải lỗi) — xem ghi chú phạm vi ở §6.1.
 4. File `.env` (có key thật) **không bao giờ** commit; `.env.example` là bản mẫu không có giá trị.
 
 
