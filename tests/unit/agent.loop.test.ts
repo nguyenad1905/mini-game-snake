@@ -154,6 +154,16 @@ describe('agent loop', () => {
     const human = createAgentLoop({ mode: 'human', jevMode: 'force', maxCalls: 500 });
     expect(shouldRequestJev(human, state)).toBe(false);
 
+    const auto = createAgentLoop({ mode: 'jev', jevMode: 'auto', maxCalls: 500 });
+    expect(shouldRequestJev(auto, state), 'aligned snake must not spend an API call').toBe(false);
+    state.snake = [
+      { x: 5, y: 5 },
+      { x: 5, y: 6 },
+      { x: 6, y: 6 },
+    ];
+    state.direction = 'up';
+    expect(shouldRequestJev(auto, state), 'off-cycle snake may ask Jev').toBe(true);
+
     const forced = createAgentLoop({ mode: 'jev', jevMode: 'force', maxCalls: 500 });
     expect(shouldRequestJev(forced, state)).toBe(true);
 
