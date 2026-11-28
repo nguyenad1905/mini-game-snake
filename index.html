@@ -3,13 +3,41 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Snake</title>
+    <meta name="description" content="Snake game on a 20x20 grid, built with TypeScript and Canvas." />
+    <title>Snake - Mini Game Snake</title>
   </head>
   <body>
-    <!--
-      Temporary placeholder created in T1 so that `npm run build` has an entry.
-      T2 owns this file and will replace the body with the real HUD and the
-      module script that boots the game.
-    -->
+    <main class="app">
+      <h1 class="title">Snake</h1>
+
+      <header class="hud">
+        <div class="stat">
+          <span class="stat__label">Score</span>
+          <span class="stat__value" data-testid="score">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat__label">High score</span>
+          <span class="stat__value" data-testid="high-score">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat__label">Status</span>
+          <span class="stat__value" data-testid="game-status" data-status="start">START</span>
+        </div>
+      </header>
+
+      <div class="board">
+        <canvas data-testid="board" width="600" height="600"></canvas>
+      </div>
+
+      <div class="controls">
+        <button type="button" data-testid="start-btn">Start</button>
+        <button type="button" data-testid="pause-btn">Pause</button>
+        <button type="button" data-testid="restart-btn">Restart</button>
+      </div>
+
+      <p class="hint">Arrow keys or WASD to move &middot; Space to pause or resume &middot; R to restart</p>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
