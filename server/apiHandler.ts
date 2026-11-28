@@ -9,6 +9,14 @@ export type ApiHandler = (
   next?: () => void,
 ) => Promise<void>;
 
+/** One id per game, supplied by the browser; never read from the body. */
+function sessionOf(req: IncomingMessage): string {
+  const header = req.headers['x-snake-session'];
+  const fromHeader = typeof header === 'string' ? header.trim() : '';
+  if (fromHeader !== '') return fromHeader;
+  return `${req.socket.remoteAddress ?? 'unknown'}:${req.socket.remotePort ?? 0}`;
+}
+
 /** Shared `/api` implementation for the Vite plugin and the Node server. */
 export function createApiHandler(
   config: ServerConfig,
@@ -28,9 +36,10 @@ export function createApiHandler(
         url: req.url ?? '/',
         contentType: typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : null,
         bodyText,
-        // A browser keeps one connection per page, so this identifies a
-        // game/session without trusting anything in the request body.
-        sessionId: `${req.socket.remoteAddress ?? 'unknown'}:${req.socket.remotePort ?? 0}`,
+        // The client sends one id per game; the socket pair is only a
+        // fallback for callers that do not send the additive header.
+        sessionId: sessionOf(req),
+        clientIp: req.socket.remoteAddress ?? 'unknown',
       });
       sendJson(res, result.status, result.body);
     } catch (error) {

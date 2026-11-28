@@ -57,13 +57,21 @@ async function startStub(state: StubState): Promise<Stub> {
 
 function config(
   baseUrl: string,
-  overrides: { readonly apiKey?: string; readonly maxCalls?: number; readonly timeoutMs?: number } = {},
+  overrides: {
+    readonly apiKey?: string;
+    readonly maxCalls?: number;
+    readonly maxCallsPerIp?: number;
+    readonly ipIdleResetMs?: number;
+    readonly timeoutMs?: number;
+  } = {},
 ): ServerConfig {
   return {
     apiKey: overrides.apiKey ?? KEY,
     model: 'jev-latest',
     jevBaseUrl: baseUrl,
     maxCalls: overrides.maxCalls ?? 0,
+    maxCallsPerIp: overrides.maxCallsPerIp ?? 0,
+    ipIdleResetMs: overrides.ipIdleResetMs ?? 600_000,
     timeoutMs: overrides.timeoutMs ?? 1000,
     port: 3000,
     host: '127.0.0.1',
@@ -340,5 +348,58 @@ describe('T6 Jev proxy', () => {
     const proxy = new JevProxy(config('https://api.typesafe.ai/v1/systemone'));
     const response = await proxy.handle(post(alignedState()));
     expect(response.status).toBe(502);
+  });
+});
+
+describe('G-W1 v1 aggregate IP budget', () => {
+  const request = (sessionId: string, tick: number) => ({
+    ...post(alignedState(tick)),
+    sessionId,
+    clientIp: '203.0.113.7',
+  });
+
+  it('a brand-new id never resets the IP bucket', async () => {
+    const stub = await startStub({ status: 200, body: goodAnswer });
+    try {
+      const proxy = new JevProxy(config(stub.url, { maxCallsPerIp: 1 }));
+      expect((await proxy.handle(request('game-a', 0))).status).toBe(200);
+      // Rotating to an unseen id must not buy a fresh IP budget (option B hole).
+      expect((await proxy.handle(request('game-b', 0))).status).toBe(429);
+      expect(stub.requests).toHaveLength(1);
+    } finally {
+      stub.server.close();
+    }
+  });
+
+  it('an already-known id starting a new game resets the IP bucket', async () => {
+    const stub = await startStub({ status: 200, body: goodAnswer });
+    try {
+      const proxy = new JevProxy(config(stub.url, { maxCallsPerIp: 1 }));
+      expect((await proxy.handle(request('game-a', 5))).status).toBe(200);
+      expect((await proxy.handle(request('game-a', 6))).status).toBe(429);
+      // Same id, already seen above tick 0, now signals a new game.
+      expect((await proxy.handle(request('game-a', 0))).status).toBe(200);
+      expect(stub.requests).toHaveLength(2);
+    } finally {
+      stub.server.close();
+    }
+  });
+
+  it('an idle IP gets a fresh bucket after the configured window', async () => {
+    const stub = await startStub({ status: 200, body: goodAnswer });
+    try {
+      let now = 0;
+      const proxy = new JevProxy(config(stub.url, { maxCallsPerIp: 1, ipIdleResetMs: 100 }), {
+        now: () => now,
+      });
+      expect((await proxy.handle(request('game-a', 1))).status).toBe(200);
+      now = 99;
+      expect((await proxy.handle(request('game-a', 2))).status).toBe(429);
+      now = 199;
+      expect((await proxy.handle(request('game-a', 3))).status).toBe(200);
+      expect(stub.requests).toHaveLength(2);
+    } finally {
+      stub.server.close();
+    }
   });
 });

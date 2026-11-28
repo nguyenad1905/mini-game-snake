@@ -7,12 +7,17 @@ export interface ServerConfig {
   readonly model: string;
   readonly jevBaseUrl: string;
   readonly maxCalls: number;
+  /** Total calls allowed per client IP across every session id. 0 = unlimited. */
+  readonly maxCallsPerIp: number;
+  /** Idle window after which an IP budget is forgotten. */
+  readonly ipIdleResetMs: number;
   readonly timeoutMs: number;
   readonly port: number;
   readonly host: '127.0.0.1';
 }
 
 export const DEFAULT_MAX_CALLS = 500;
+export const DEFAULT_IP_IDLE_RESET_MS = 600_000;
 export const DEFAULT_TIMEOUT_MS = 12_000;
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -71,11 +76,14 @@ export function loadConfig(env: Env, cwd: string): ServerConfig {
     return file[name]?.trim();
   };
 
+  const maxCalls = integer(read('JEV_MAX_CALLS'), DEFAULT_MAX_CALLS, 0);
   return {
     apiKey: read('TYPESAFE_API_KEY') ?? '',
     model: read('JEV_MODEL') || 'jev-latest',
     jevBaseUrl: read('JEV_BASE_URL') || 'https://api.typesafe.ai/v1/systemone',
-    maxCalls: integer(read('JEV_MAX_CALLS'), DEFAULT_MAX_CALLS, 0),
+    maxCalls,
+    maxCallsPerIp: integer(read('JEV_MAX_CALLS_PER_IP'), maxCalls * 2, 0),
+    ipIdleResetMs: integer(read('JEV_IP_IDLE_RESET_MS'), DEFAULT_IP_IDLE_RESET_MS, 0),
     timeoutMs: integer(read('JEV_TIMEOUT_MS'), DEFAULT_TIMEOUT_MS, 1),
     port: integer(read('PORT'), 3000, 1),
     host: '127.0.0.1',

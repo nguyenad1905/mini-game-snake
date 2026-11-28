@@ -16,9 +16,20 @@ export interface ProxyRequest {
   readonly bodyText: string;
   /** Server-assigned session key; never taken from the request body. */
   readonly sessionId?: string;
+  /** Client IP from the socket; the key for the aggregate budget. */
+  readonly clientIp?: string;
 }
 
 const DEFAULT_SESSION = 'default';
+const DEFAULT_IP = 'unknown';
+
+/** Aggregate budget for one client IP, across all of its session ids. */
+interface IpBucket {
+  calls: number;
+  lastSeenAt: number;
+  /** Last tick seen per session id; used to detect a genuine new game. */
+  readonly sessions: Map<string, number>;
+}
 
 /** What every transport writes back to the browser. */
 export interface ProxyResponse {
@@ -123,6 +134,7 @@ function routeOf(url: string): string {
  */
 export class JevProxy {
   private readonly budgets = new Map<string, number>();
+  private readonly ipBudgets = new Map<string, IpBucket>();
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly now: () => number;
 
@@ -175,17 +187,39 @@ export class JevProxy {
     if (state === null) return failure(400, 'invalid-state');
     if (this.config.apiKey === '') return failure(503, 'jev-not-configured');
 
-    // Budget belongs to a server-assigned session, never to a field the
-    // client controls: sending `tick: 0` repeatedly must not buy more calls.
+    // Two independent layers: a per-game session budget and an aggregate
+    // per-IP total. The session id only identifies a budget; it grants no
+    // authority, and `tick: 0` alone can never buy more calls.
     const session = request.sessionId ?? DEFAULT_SESSION;
+    const ip = request.clientIp ?? DEFAULT_IP;
+    const now = this.now();
+    let bucket = this.ipBudgets.get(ip);
+    if (bucket === undefined || now - bucket.lastSeenAt >= this.config.ipIdleResetMs) {
+      bucket = { calls: 0, lastSeenAt: now, sessions: new Map() };
+      this.ipBudgets.set(ip, bucket);
+    }
+    bucket.lastSeenAt = now;
+
+    // Only an ALREADY-SEEN session that has passed tick 0 may start a new
+    // game. A brand-new id must never reset the IP bucket (the option B hole).
+    const lastTick = bucket.sessions.get(session);
+    if (lastTick !== undefined && lastTick > 0 && state.tick === 0) {
+      bucket.calls = 0;
+    }
+    bucket.sessions.set(session, state.tick);
+
     const used = this.budgets.get(session) ?? 0;
     if (this.config.maxCalls > 0 && used >= this.config.maxCalls) {
+      return failure(429, 'budget-exceeded');
+    }
+    if (this.config.maxCallsPerIp > 0 && bucket.calls >= this.config.maxCallsPerIp) {
       return failure(429, 'budget-exceeded');
     }
 
     const legal = legalMoves(state);
     if (legal.length === 0) return failure(422, 'no-legal-move');
     this.budgets.set(session, used + 1);
+    bucket.calls += 1;
 
     const payload = buildJevPayload(state, legal, this.config.model);
     const serialized = JSON.stringify(payload);

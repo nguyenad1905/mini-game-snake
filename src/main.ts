@@ -5,6 +5,7 @@ import { createRng } from './core/random';
 import { createClock } from './platform/clock';
 import { fetchJevDecision } from './platform/jevClient';
 import { parseSeed } from './platform/seed';
+import { createSessionId } from './platform/session';
 import { createLocalStorageAdapter } from './platform/storage';
 import {
   parseJevMode,
@@ -44,6 +45,7 @@ function boot(): void {
   let readyDecision: AgentDecision | null = null;
   let inFlight = false;
   let generation = 0;
+  let sessionId = createSessionId();
 
   const hud = createHud(document);
   const agentPanel = createAgentPanel(document);
@@ -72,7 +74,7 @@ function boot(): void {
     const started = Date.now();
     const requestGeneration = generation;
 
-    void fetchJevDecision(viewOf())
+    void fetchJevDecision(viewOf(), sessionId)
       .then((decision) => {
         if (requestGeneration !== generation) return;
         readyDecision = decision;
@@ -122,6 +124,7 @@ function boot(): void {
 
   const restartGame = (): void => {
     generation += 1;
+    sessionId = createSessionId();
     readyDecision = null;
     loop = createAgentLoop({ mode, jevMode, maxCalls });
     restart(state);
