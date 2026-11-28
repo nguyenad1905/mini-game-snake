@@ -199,6 +199,23 @@ Quy tắc:
    - Đề xuất của Jev hợp lệ **và** pass heuristic (`tailOk && foodOk`) → `accepted=true, reason='safe-heuristic'`, `action = đề xuất`.
    - Ngược lại → `accepted=false`, `reason='unsafe-heuristic'` hoặc `'illegal'`, `action` = nước tốt nhất theo heuristic.
 
+**Ngữ nghĩa `reason` / `source` / `accepted` (chốt 2026-11-28 — `reason` mô tả *lý do quyết định được thực thi*, không phải lý do đề xuất bị từ chối):**
+
+| Tình huống | `proposed` | `reason` | `source` | `accepted` |
+|---|---|---|---|---|
+| Planner hành động, rắn còn trên chu trình | `null` | `certified` | `planner` | `false` |
+| Planner hành động, rắn đã lệch chu trình | `null` | `safe-heuristic` | `planner` | `false` |
+| Jev đề xuất đúng nước certified | có | `certified` | `jev` | `true` |
+| Jev đề xuất phá vỡ chu trình (hợp lệ) | có | `breaks-cycle` | `jev-veto` | `false` |
+| Jev đề xuất không hợp lệ | có | `illegal` | `jev-veto` | `false` |
+| Jev đề xuất hợp lệ nhưng nguy hiểm | có | `unsafe-heuristic` | `jev-veto` | `false` |
+| Chỉ còn 1 nước hợp lệ | có/không | `forced` | `forced` | `true` khi khớp |
+| Hết nước đi | — | `no-legal` | `planner` | `false` |
+
+- **Panel chỉ hiện nhãn "veto" khi `source === 'jev-veto'`** — mọi `source` khác không được gắn nhãn veto.
+- `accepted = true` **chỉ** khi quyết định thực thi đúng bằng đề xuất của Jev; `proposed = null` thì `accepted = false` (không có đề xuất nào được chấp nhận).
+- ⚠️ Ràng buộc bắt buộc: `reason` **không được** là `'illegal'` khi quyết định do planner đưa ra (`proposed = null`) — nước đi hợp lệ của planner không phải "illegal". Đây là dữ liệu hiển thị cho người và trả về client ⇒ phải đúng.
+
 > Kết quả bảo đảm: **dù Jev trả về bất cứ gì, ván không bao giờ chết do nước đi của model.** Đây là tiêu chí nghiệm thu số 1.
 
 ### 3.5 Agent loop (`src/core/agent/`) — tách nhịp tick khỏi mạng
