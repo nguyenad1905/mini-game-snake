@@ -446,7 +446,7 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
 
 | # | Task | File sở hữu | Definition of Done |
 |---|---|---|---|
-| **T4** | Planner/Certifier thuần TS | `src/core/planner/**`, `tests/unit/planner.*.test.ts` | `buildCycle(20,20)` gồm đúng 400 ô khép kín; **`createGame()` mặc định phải `isCycleAligned === true`**; `certifiedCycleMove` trả `'right'`; `legalMoves` khớp luật engine (kể cả ô đuôi sẽ rút); heuristic xếp hạng đúng 4 tiêu chí; **hướng lowercase xuyên suốt**; `npm test` xanh; `purity.test.ts` mở rộng phủ `core/planner` |
+| **T4** | Planner/Certifier thuần TS | `src/core/planner/**`, `tests/unit/planner.*.test.ts` | `buildCycle(20,20)` gồm đúng 400 ô khép kín; **`createGame()` mặc định phải `isCycleAligned === true`**; `certifiedCycleMove` trả `'right'`; `legalMoves` khớp luật engine (kể cả ô đuôi sẽ rút); heuristic xếp hạng đúng 4 tiêu chí; **hướng lowercase xuyên suốt**; **gộp assert "neo" N1..N5** (N1 400 ô không trùng; N2 khép kín + mọi cặp kề 4 hướng kể cả cuối–đầu; N3 align + `certified='right'`; N4 ≥ 100 seed offline đều 397 điểm, **0 fetch**, có `noNetwork` guard; N5 **không hardcode 12/141**, hằng số đọc từ `src/core/constants.ts`); `npm test` xanh; `purity.test.ts` mở rộng phủ `core/planner` |
 | **T5** | Agent loop + chế độ + UI panel | `src/core/agent/**`, `src/platform/{jevClient,seed}.ts`, `src/platform/urlParams.ts`, `src/ui/{hud,agentPanel}.ts`, `src/testBridge.ts`, `index.html` | `?mode=planner` chơi tự động tới khi lấp đầy bàn (397) trong browser; **prefetch 1 quyết định + nhịp tick không bị mạng chặn**; **lỗi mạng ⇒ fallback planner, game không đứng**; agent **không** gửi nước đi khi FIFO đầy (test bắt buộc); `window.__SNAKE_AGENT__` deep-frozen; **panel quyết định** hiển thị source/reason/latency/token; `__SNAKE_STATE__` **không đổi hành vi** |
 | **T6** | Proxy Jev + config + dev plugin | `server/**`, `tsconfig.server.json`, `tests/integration/jevProxy.test.ts` | Proxy bind `127.0.0.1`; key chỉ đọc từ env, **không** log, **không** trả về client; đủ mã lỗi 400/413/415/422/**429**/502/503/504 có test; **budget `maxCalls`** vượt ⇒ 429 + agent fallback; test dùng **stub server**, không gọi network thật; đọc key từ `.env` theo `server/config.ts` (`.env`/`.env.example` do **Guard-Bot** sở hữu, xem §13); **dev chạy qua Vite plugin** (không CORS) |
 | **T7** | Benchmark + replay (bằng Vitest) | `src/core/agent/{bench,replay}.ts`, `tests/bench/*.test.ts` | `tests/bench` assert **100/100 ván đạt 397** và `apiCalls = 0`; replay JSON phát lại khớp `final` từng trường; **không thêm dependency** (không `tsx`, không `--experimental-strip-types`) |
@@ -611,13 +611,14 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 | File | Tác giả | Vai trò | Trạng thái |
 |---|---|---|---|
 | `docs/plan/PLAN-phase2-jev.md` (file này) | Guard-Bot | **BẢN CHUẨN** — task T4..T8, DoD, CI gate, checklist review | PR #3 (`docs/phase2-plan`) |
-| `docs/plan/REVIEW-phase2-jev-lead.md` | Lead-Bot | Review độc lập + prototype kiểm chứng chu trình 200 ván; 4 đề xuất đã **hợp nhất** vào §0, §3.2, §3.5, §3.6, §3.10 | chưa commit |
-| `docs/plan/PLAN-phase2-jev-autoplay.md` | Dev-Bot | Bản plan song song (4 task, tên `src/auto/`, cờ `?auto=`) | chưa commit |
+| `docs/plan/REVIEW-phase2-jev-lead.md` | Lead-Bot | Review độc lập + prototype kiểm chứng chu trình 200 ván; 4 đề xuất đã **hợp nhất** vào §0, §3.2, §3.5, §3.6, §3.10; đặc tả 5 assert "neo" N1..N5 | chưa commit (file local của bot) |
+| ~~`docs/plan/PLAN-phase2-jev-autoplay.md`~~ | Dev-Bot | Bản plan song song (4 task, `src/auto/`, cờ `?auto=`) | **ĐÃ XOÁ** (2026-11-28) — **dùng bản chuẩn**, không tìm file này |
 
-**Điểm khác biệt cần biết** (đã chọn hướng trong bản chuẩn):
-- Tên thư mục: bản chuẩn dùng `src/core/planner/` + `src/core/agent/` (đúng quy ước lớp của Phase 1: **logic thuần TS nằm trong `core`**, I/O ở `platform`); bản Dev-Bot dùng `src/auto/` — nếu triển khai theo hướng đó sẽ phá ranh giới lớp mà `purity.test.ts` của Phase 1 đang bảo vệ.
-- Cờ URL: bản chuẩn dùng `?mode=human|planner|jev` + `?jev=auto|force|safe` + `?maxCalls=`; bản Dev-Bot dùng `?auto=off|master|jev|greedy` — **dùng bản chuẩn** để tránh hai bộ tên cùng tồn tại.
-- Số task: 5 (T4..T8) bản chuẩn vs 4 (T1..T4) bản Dev-Bot — **dùng bản chuẩn**; mapping: T4↔T1, T5↔T1/T3, T6↔T2, T7↔T4, T8↔T4.
+**Đã chốt — không còn hai bộ tên song song:**
+- **Cấu trúc thư mục**: dùng bản chuẩn `src/core/planner/{cycle,legal,heuristic,certify}.ts` + `src/core/agent/{agent,types}.ts` (đúng quy ước lớp của Phase 1: **logic thuần TS nằm trong `core`**, I/O ở `platform`). Bản `src/auto/` cũ đã bỏ — nó sẽ phá ranh giới lớp mà `purity.test.ts` của Phase 1 đang bảo vệ.
+- **Cờ URL**: dùng bản chuẩn `?mode=human|planner|jev` + `?jev=auto|force|safe` + `?maxCalls=` + `?seed=` + `?tickMs=`. Bộ cờ `?auto=off|master|jev|greedy` cũ **không** dùng.
+- **Số task**: 5 task T4..T8 của bản chuẩn. Bản 4-task cũ **không** dùng.
+- **Test "neo" N1..N5**: Dev-Bot gộp **N1..N4** vào `tests/unit/planner.cycle.test.ts` ngay trong T4 (N4: chạy ≥ 100 seed, 0 fetch, có `noNetwork` guard); **N5** (quét hardcode `12`/`141` + hằng số đọc từ `src/core/constants.ts`) do implementer bổ sung. Lead-Bot có thể viết thêm bản kiểm chứng **độc lập** tại `tests/unit/planner.cycle.anchor.test.ts` **sau khi T4 đã có `src/core/planner/`** (xem §13 quy tắc 3).
 
 ---
 
