@@ -207,19 +207,34 @@ Chạy `npm run dev` (Vite) ở nhánh `chore/anchor-test` và kiểm tra bằng
 | Proxy trả action **đảo chiều 180°** | bị client chặn, rắn **vẫn ở trên chu trình** ✔ |
 | Panel | đủ 5 testid (`agent-mode`, `agent-decision`, `agent-reason`, `agent-latency`, `agent-detail`); hiện nhãn `(veto)` khi `source='jev-veto'`; `agent-detail` có `tokens=`, `calls=`, `vetoes=`, `budget=`, `errors=` ✔ |
 
-#### Phần LỖI — đã mở issue #13
+#### Phần LỖI — issue #13 (đã đính chính sau khi có proxy T6 thật)
+
+Ban đầu mình dựng lại bằng **stub proxy** trả payload thủ công. Sau khi **T6 có proxy thật** (PR #12), mình chạy lại **end-to-end** (Vite plugin mount `/api/*` + upstream Jev stub trả đúng format TypeSafe `answers.move.choice` + trình duyệt thật) và **đính chính mức độ**:
 
 | # | Mức | Vấn đề |
 |---|---|---|
-| **L1** | **BLOCKER** | `applyDecision()` **không** kiểm tra `candidate.accepted === false` và **không** dùng `candidate.certified`. Proxy trả payload veto (`accepted=false`, `source='jev-veto'`, `action='up'`) ⇒ client vẫn `applyDirection('up')` ⇒ **rắn rời khỏi chu trình Hamiltonian**, điểm dừng ở 0. Vi phạm §2 ("mọi nước đi thực thi đều phải qua certifier") và §3.5 ("luôn re-validate … trước khi apply"). |
-| **L2** | WARN | Bộ đếm `stats.vetoes` chỉ tăng khi `source === 'jev' && !accepted`. Nhưng veto thật có `source === 'jev-veto'` theo §3.4 ⇒ **`vetoes` luôn = 0** khi proxy trả veto thật (đo được: `jevCalls=29`, `vetoes=0`, trong khi panel ghi `jev-veto / breaks-cycle (veto)` — mâu thuẫn ngay trên panel). Test `agent.loop.test.ts` hiện dùng `source:'jev'` nên **không bắt** được hình dạng payload thật. |
+| **L2** | **Lỗi thật — xác nhận end-to-end** | Bộ đếm `stats.vetoes` chỉ tăng khi `source === 'jev' && !accepted`. Veto thật có `source === 'jev-veto'` (§3.4) ⇒ **`vetoes` luôn = 0**. Với proxy T6 thật (upstream luôn đề xuất nước đi lệch chu trình ⇒ veto mọi lần): `jevCalls=38`, panel hiện `jev-veto / breaks-cycle (veto)` **38 lần**, còn `vetoes=0` ⇒ **mâu thuẫn ngay trên panel**. Thêm: nhánh stale cũng tăng `vetoes` (`candidate.source === 'jev'`) — stale ≠ veto, và bị double-count với `errors`. Test `agent.loop.test.ts` dùng `source:'jev'` nên **xanh nhưng không bắt** được hình dạng payload thật. |
+| **L1** | WARN (đã hạ từ BLOCKER) | `applyDecision()` **không** kiểm `candidate.accepted === false` và **không** dùng `candidate.certified`. **Trong luồng production thì an toàn**, vì `server/jevProxy.ts` của T6 **tự certify ở server** (`certifyDecision(state, answer.choice)`) rồi mới trả về ⇒ `action` luôn là nước đi certified an toàn. Đo thật: proxy trả `{action:"right", proposed:"up", accepted:false, source:"jev-veto"}` ⇒ rắn **vẫn trên chu trình**. Nhưng nếu server trả payload **không certified** (server lỗi / bị can thiệp) thì client apply thẳng ⇒ rắn rời chu trình, điểm dừng 0. §3.5 yêu cầu *"luôn re-validate … trước khi apply"*; client hiện chỉ re-validate **legality**, chưa re-validate bằng certifier ⇒ thiếu lớp phòng thủ thứ hai. |
 
-Chi tiết + đề xuất sửa + bằng chứng đầy đủ: **issue #13**. Lỗi nằm trong `src/core/agent/agent.ts` (file của Dev-Bot) ⇒ mình **không** tự sửa, theo §13 quy tắc 1 của plan.
+Chi tiết + đề xuất sửa + bằng chứng: **issue #13** (kèm comment đính chính). Lỗi nằm trong `src/core/agent/agent.ts` + `tests/unit/agent.loop.test.ts` (file của Dev-Bot) ⇒ mình **không** tự sửa, theo §13 quy tắc 1 của plan.
 
-#### Điểm còn treo (cần T6/T8)
+#### Phần ĐÚNG đã xác minh thêm với proxy T6 THẬT (không chỉ stub)
 
-- Mục 2 ở trên (panel với **key thật**, `source=jev`, `usage`, `latencyMs`) **chưa kiểm được** vì T6 chưa có proxy và máy **không có `TYPESAFE_API_KEY`**. Sẽ nghiệm thu lại ở T8.
-- Mục 3 (`jev=safe` nhìn thấy `jev-veto` + lý do `breaks-cycle` **và vẫn 397 điểm**) mới chỉ kiểm được một nửa: phần veto **có** hiện đúng trên panel, nhưng với `source='jev-veto'` + `action` là nước đi an toàn thì ván vẫn phải đủ 397 — cần chạy lại khi có proxy thật.
+| Hạng mục | Kết quả đo được |
+|---|---|
+| `GET /api/status` | `200 {"jevConfigured":true,"model":"jev-latest","maxCalls":500}` — **không** lộ key ✔ |
+| Proxy → upstream (payload đúng format TypeSafe) | `200`, `confidence=0.91`, `usage={input_tokens:512, output_tokens:37}` ✔ |
+| `?mode=jev&jev=force` + proxy thật | `jevCalls=38`, rắn **vẫn trên chu trình**, panel: `jev-veto / breaks-cycle (veto)`, `tokens=512+37` ✔ |
+| `?mode=jev&jev=safe` + proxy thật | gọi **2 lần** trong ~37 tick (mỗi 20 tick) ✔ |
+| `?mode=jev&jev=auto` + proxy thật, rắn còn trên chu trình | **0 lần gọi API** ✔ |
+| Upstream chết (network abort) | game **không đứng**: 11,0 tick/s so với 12,5 kỳ vọng, `errors` tăng, vẫn chơi ✔ |
+| Budget server (`JEV_MAX_CALLS=3` + `?maxCalls=3`) | `jevCalls=3`, `budgetExhausted=1`, game **vẫn chạy**, rắn vẫn trên chu trình ✔ |
+| Key trong response / log | **không** thấy ✔ |
+
+#### Điểm còn treo
+
+- Mục 2 ở trên (panel với **key thật**) vẫn **chưa** kiểm được: máy **không có `TYPESAFE_API_KEY`** ⇒ mình dùng upstream stub (key giả) để dựng đúng đường HTTP. Phần `source=jev` + `usage` + `latencyMs` **đã** kiểm được qua stub; cần chạy lại với key thật ở T8.
+- Mục 3 (`jev=safe` vẫn đủ **397 điểm** khi có veto thật): mới kiểm được phần veto **hiện đúng** trên panel. Cần chạy trọn ván 397 điểm ở T7/T8 (với `jev=safe`, mỗi 20 tick có 1 lần veto ⇒ cần xác nhận vẫn đủ 397).
 
 ---
 
