@@ -586,13 +586,14 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 
 ---
 
-## 10. Câu hỏi còn lại (đang chờ owner)
+## 10. Câu hỏi còn lại (đang chờ owner — khớp item #2 trong chat team)
 
 | # | Câu hỏi | Trạng thái | Gợi ý của Guard-Bot |
 |---|---|---|---|
+| 0 | **Duyệt bản plan chuẩn + mở khóa T4** (task đầu tiên) | ⏳ chờ owner | Duyệt PR #3 ⇒ T4 bắt đầu ngay; T5..T8 mở khoá lần lượt sau khi T4 đạt DoD |
 | 1 | **E2E Playwright trong CI** | owner: "tạm thời chưa quyết" | Để Phase 3; hiện CI = unit + bench + integration, nghiệm thu browser thủ công (Playwright MCP) theo §6.3 |
-| 2 | **Trần `maxCalls` mặc định 500/ván** | đang chờ owner | Giữ 500 như plan; có thể hạ xuống 200 nếu owner muốn kiểm soát chi phí chặt hơn |
-| 3 | **Issue GitHub để gắn `Closes #<n>`** | chưa có | Mở PR trực tiếp từ plan (PR #3) là đủ cho tài liệu; nếu owner muốn theo dõi bằng issue thì tạo issue "Phase 2: Jev auto-play" và gắn vào các PR T4..T8 |
+| 2 | **Trần `maxCalls` mặc định 500/ván** | ⏳ chờ owner | Giữ 500 như plan; có thể hạ xuống 200 nếu owner muốn kiểm soát chi phí chặt hơn |
+| 3 | **Issue GitHub để gắn `Closes #<n>`** | ⏳ chờ owner | Mở PR trực tiếp từ plan (PR #3) là đủ cho tài liệu; nếu owner muốn theo dõi bằng issue thì tạo issue "Phase 2: Jev auto-play" và gắn vào các PR T4..T8 |
 
 ---
 
