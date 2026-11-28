@@ -4,3 +4,8 @@ coverage/
 *.local
 .DS_Store
 *.log
+
+# Local agent / tooling artifacts
+.agents/
+.playwright-mcp/
+
