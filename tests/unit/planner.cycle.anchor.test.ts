@@ -237,8 +237,11 @@ describe('N5 no hardcoded reference constants', () => {
   });
 
   for (const group of scanned) {
-    // A missing directory is reported as an explicit skip, so the CI log shows the real scope of N5.
-    it.skipIf(!group.exists)(`N5 scans src/core/${group.label} (skipped - dir not present)`, () => {
+    // A missing directory is a hard failure, never a skip: the anchor test is copied in
+    // AFTER T5, so both folders must exist. A skip would silently shrink the N5 scope
+    // (for example if src/core/agent were renamed) while the suite still looked green.
+    it(`N5 scans src/core/${group.label}`, () => {
+      expect(group.exists, `src/core/${group.label} must exist for N5 to scan it`).toBe(true);
       expect(group.files.length).toBeGreaterThan(0);
     });
 
