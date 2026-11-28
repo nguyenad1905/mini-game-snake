@@ -370,11 +370,12 @@ npm test -- tests/bench            # chạy 100 ván planner, assert 100/100 vá
 
 > Nếu sau này cần CLI `npm run bench` cho người không chạy test: xuất ra 1 script mỏng gọi `vitest run tests/bench` (không thêm dep). Không viết `scripts/bench.ts` chạy bằng `node` ⇒ tránh vấn đề build TS ở CI.
 
-**Ngân sách thời gian CI (đo thật 2026-11-28, mô phỏng 20x20 theo chu trình):**
-- 1 ván đi hết bàn tốn **≈ 39.700 tick** (đo: 30 ván = 1.190.625 tick, avg 39.688).
-- **100 ván ≈ 5,5 s** thời gian mô phỏng thuần trên Node ⇒ CI Node 22 vẫn rất dư thời gian (timeout job hiện 10 phút).
+**Ngân sách thời gian CI (đo thật 2026-11-28, đã hiệu chỉnh sau khi đo với engine thật):**
+- 1 ván đi hết bàn tốn **≈ 39.700 tick** khi mồi được spawn **ngẫu nhiên** như `src/core/food.ts` (đo: 30 ván = 1.190.625 tick, avg 39.688) — mồi có thể rơi xa phía sau đuôi, rắn phải đi nhiều vòng.
+- **Với engine thật (`src/core/engine.ts` + `spawnFood` + `createRng`): 100 ván ≈ 98 s** (đo lúc review PR #9: ~0,98 s/ván) ⇒ **không** nên chạy 100 ván random-thật trong CI mỗi lần.
+- Bộ sinh mồi **"forward"** (deterministic, mồi luôn là ô trống kế tiếp trên chu trình) ⇒ **≈ 397 tick/ván** ⇒ 100 ván chạy **< 1 s**.
+- ⇒ **Benchmark CI nên 2 tầng**: (1) **100 ván** bằng bộ sinh nhanh (chứng minh chiến lược chu trình luôn thắng 397) + (2) **5–10 ván** bằng `createRng(seed)` **thật** của engine (chứng minh luật `spawnFood` thật cũng đạt 397) ≈ 5–10 s.
 - ⇒ **Bắt buộc: KHÔNG đặt `expect()` trong vòng lặp nóng** (hàng chập nghìn assertion mỗi ván ⇒ CI chậm và thông báo lỗi khó đọc). Ghi sai lệch vào biến, **assert một lần sau vòng lặp**.
-- Với 100 ván, dùng mô phỏng nhẹ (head-index thay vì copy mảng thân) nếu cần; nếu dùng engine thật thì vẫn ổn (~5–10 s) nhưng phải assert một lần.
 
 
 ---
