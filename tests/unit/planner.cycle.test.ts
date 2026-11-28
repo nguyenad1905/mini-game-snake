@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,7 @@ import { GRID_H, GRID_W, START_LENGTH } from '../../src/core/constants';
 import { applyDirection, createGame, start, step } from '../../src/core/engine';
 import { getFreeCells } from '../../src/core/food';
 import { createRng } from '../../src/core/random';
-import type { Random } from '../../src/core/types';
+import type { GameState, Random } from '../../src/core/types';
 import {
   buildCycle,
   certifiedCycleMove,
@@ -50,6 +50,28 @@ function forwardRandom(
   };
 }
 
+/** Plays one full game by following certified moves; true means a move was lost. */
+function playToEnd(state: GameState): boolean {
+  start(state);
+  let ticks = 0;
+  while (state.status === 'playing' && ticks < GRID_W * GRID_H * 500) {
+    const move = certifiedCycleMove(state);
+    if (move === null) return true;
+    applyDirection(state, move);
+    step(state);
+    ticks += 1;
+  }
+  return false;
+}
+
+/** Removes comments and literals so N5 flags only executable hard-codes. */
+function stripCommentsAndLiterals(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ')
+    .replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -83,35 +105,30 @@ describe('planner cycle anchors N1-N5', () => {
   });
 
   it(
-    'N4: 100 offline games reach 397 points with no network call',
+    'N4: offline games reach 397 points with the real and the fast food distribution',
     () => {
       const fetchSpy = vi.fn(() => {
         throw new Error('offline benchmark must not use the network');
       });
       vi.stubGlobal('fetch', fetchSpy);
 
+      const check = (state: GameState, label: string): void => {
+        expect(playToEnd(state), `${label} lost the certified move`).toBe(false);
+        expect(state.status, `${label} did not finish`).toBe('gameover');
+        expect(state.deathReason, `${label} died`).toBe('filled');
+        expect(state.score, `${label} score`).toBe(GRID_W * GRID_H - START_LENGTH);
+      };
+
+      // Fast path: 100 seeds, food placed on the next cycle cell.
       for (let seed = 1; seed <= 100; seed += 1) {
         const state = createGame({ random: createRng(seed) });
         state.random = forwardRandom(state, seed);
-        start(state);
-        let ticks = 0;
-        let lostMove = false;
+        check(state, `forward seed ${seed}`);
+      }
 
-        while (state.status === 'playing' && ticks < GRID_W * GRID_H * 500) {
-          const move = certifiedCycleMove(state);
-          if (move === null) {
-            lostMove = true;
-            break;
-          }
-          applyDirection(state, move);
-          step(state);
-          ticks += 1;
-        }
-
-        expect(lostMove, `seed ${seed} lost the certified move`).toBe(false);
-        expect(state.status, `seed ${seed} did not finish`).toBe('gameover');
-        expect(state.deathReason, `seed ${seed} died`).toBe('filled');
-        expect(state.score, `seed ${seed} score`).toBe(GRID_W * GRID_H - START_LENGTH);
+      // Real Phase 1 spawnFood distribution, slower but the actual game rules.
+      for (const seed of [1, 42, 12345, 777, 2026]) {
+        check(createGame({ random: createRng(seed) }), `real seed ${seed}`);
       }
       expect(fetchSpy).not.toHaveBeenCalled();
     },
@@ -120,11 +137,18 @@ describe('planner cycle anchors N1-N5', () => {
 
   it('N5: no hard-coded base dimensions and every size comes from constants', () => {
     expect(buildCycle().length).toBe(GRID_W * GRID_H);
-    for (const file of readdirSync(PLANNER_DIR)) {
-      if (!file.endsWith('.ts')) continue;
-      const source = readFileSync(resolve(PLANNER_DIR, file), 'utf8');
-      expect(/\b12\b/.test(source), `${file} hard-codes 12`).toBe(false);
-      expect(/\b141\b/.test(source), `${file} hard-codes 141`).toBe(false);
+    const directories = [PLANNER_DIR, resolve(PROJECT_DIR, 'src/core/agent')].filter((dir) =>
+      existsSync(dir),
+    );
+    for (const directory of directories) {
+      for (const file of readdirSync(directory)) {
+        if (!file.endsWith('.ts')) continue;
+        const code = stripCommentsAndLiterals(
+          readFileSync(resolve(directory, file), 'utf8'),
+        );
+        expect(/\b12\b/.test(code), `${file} hard-codes the base board size`).toBe(false);
+        expect(/\b141\b/.test(code), `${file} hard-codes the base max score`).toBe(false);
+      }
     }
   });
 });
