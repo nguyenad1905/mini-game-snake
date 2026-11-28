@@ -96,8 +96,14 @@ Bản draft nằm **ngoài repo** tại `C:\Users\Quang Anh\.orca\bots\lead-bot-
 
 | Kết quả | Số liệu |
 |---|---|
-| Test | **10/10 xanh**, tổng **1,08 s** (3 seed × ván ~39.700 tick + quét N5 trên `planner/` và `agent/`) |
-| Mutation check | Cố tình bỏ ô `(0,1)` của đường về trong chu trình ⇒ **5 test FAIL** (N1, N2, N4 × 3 seed) ⇒ test bắt được lỗi thật, không "vacuous" |
+| Test (có `src/core/agent/`) | **14/14 xanh**, tổng **~0,98 s** (3 seed × ván ~39.700 tick + quét N5 trên `planner/` và `agent/`) |
+| Test (chưa có `src/core/agent/`) | **11 xanh + 1 skipped** — thư mục chưa tồn tại được báo **skip tường minh** (`skipped - dir not present`), không im lặng bỏ qua |
+| Mutation check M1 — bỏ ô `(0,1)` của đường về | **5 test FAIL** (N1, N2, N4 × 3 seed) |
+| Mutation check M2 — `certifiedCycleMove` trả sai hướng | **4 test FAIL** (N3, N4 × 3 seed) |
+| Mutation check M3 — thêm file hardcode `12`/`141` | **N5 FAIL** đúng file đó |
+| Hoàn nguyên | 14/14 xanh lại |
+
+> M1–M3 đã được Guard-Bot chạy độc lập trên stub riêng và cho **cùng kết quả** (9/9 → 5/4/1 test fail) ⇒ bản anchor test không "vacuous" theo hai nguồn kiểm chứng.
 
 **Bốn điểm Guard-Bot yêu cầu (bắt buộc) — đã áp dụng trong bản copy vào repo:**
 - **A1** không có `expect()` nào trong vòng lặp nóng: chỉ đếm `missingCertifiedMove` + `offCycleSteps`, assert **một lần** sau loop.
@@ -109,7 +115,9 @@ Bản draft nằm **ngoài repo** tại `C:\Users\Quang Anh\.orca\bots\lead-bot-
 1. Import phải theo convention của repo: từ `tests/unit/` là **`../../src/core/...`** (không phải `../src/core/...`).
 2. Khi quét "file có import `constants` không", phải soi **raw source**: module specifier là *string literal* nên bị bỏ khi strip ⇒ kiểm trên code đã strip sẽ đỏ sai mọi file.
 
-> Lưu ý khi copy: nếu `src/core/agent/` chưa tồn tại (mới xong T4, agent đến T5) thì phần quét `agent/` tự bỏ qua — không được để thành lỗi đỏ.
+> Lưu ý khi copy: nếu `src/core/agent/` chưa tồn tại (mới xong T4, agent đến T5) thì phần quét `agent/` báo **skip tường minh** (`skipped - dir not present`) để CI log hiện rõ phạm vi thực tế của N5 — không được để thành lỗi đỏ.
+>
+> **Nguyên tắc khi copy**: giữ nguyên **assert**; chỉ đổi *adapter* (tên hàm / chữ ký) nếu Dev-Bot khác tên so với §3.1 của plan. Anchor test tồn tại để **bắt sai lệch**, không để hòa giải sai lệch. Sai lệch thật ⇒ báo Guard-Bot để mở PR riêng sửa `planner.cycle.test.ts` của implementer.
 
 
 ---
