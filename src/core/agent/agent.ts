@@ -117,7 +117,8 @@ export function applyDecision(
     decision = {
       ...candidate,
       action: safe.action,
-      certified: safe.action,
+      // `certified` is the on-cycle move, not the heuristic fallback action.
+      certified: safe.certified,
       accepted: false,
       source: 'jev-veto',
       reason: candidate.reason,

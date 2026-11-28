@@ -184,6 +184,37 @@ describe('agent loop', () => {
     expect(loop.lastDecision?.action).toBe('right');
   });
 
+  it('does not claim a certified move when the vetoed state is off-cycle', () => {
+    const state = createGame();
+    start(state);
+    // A snake that already left the Hamiltonian cycle: the planner can only
+    // offer a heuristic move, so `certified` must stay null (§3.4/§3.8).
+    state.snake = [
+      { x: 5, y: 5 },
+      { x: 5, y: 6 },
+      { x: 6, y: 6 },
+    ];
+    state.direction = 'up';
+    const loop = playingLoop();
+    const plannerMove = plannerDecision(state).action;
+    const vetoed = candidateFor(state, {
+      action: 'right',
+      proposed: 'up',
+      accepted: false,
+      reason: 'illegal',
+      source: 'jev-veto',
+      certified: 'up',
+      stateTick: state.tick,
+    });
+    applyDecision(state, loop, vetoed);
+
+    expect(isCycleAligned(state)).toBe(false);
+    expect(loop.stats.vetoes).toBe(1);
+    expect(loop.lastDecision?.source).toBe('jev-veto');
+    expect(loop.lastDecision?.action).toBe(plannerMove);
+    expect(loop.lastDecision?.certified).toBeNull();
+  });
+
   it('still applies planner and forced decisions that legitimately have accepted=false', () => {
     const state = createGame();
     start(state);
