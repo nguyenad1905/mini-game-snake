@@ -129,7 +129,7 @@ Vòng lặp dùng `setTimeout` theo đúng `tickMs`, nên nhịp chơi không ph
 - Ăn mồi: **+1 điểm**, thân rắn **dài thêm 1** (không bỏ ô đuôi trong tick ăn mồi), mồi mới được spawn ở một ô trống.
 - Thua khi **đâm tường** (`deathReason = 'wall'`) hoặc **tự cắn thân** (`deathReason = 'self'`); nếu bảng kín thì `deathReason = 'filled'` và `food = null`.
 - Điểm cao nhất lưu trong **`localStorage`**, key đúng là **`snake.highScore`**. Chỉ ghi khi điểm mới lớn hơn giá trị đã lưu. Khi `localStorage` bị chặn (mở bằng `file://`, private mode, sandbox), game tự fallback sang bộ nhớ in-memory và không crash.
-- Máy trạng thái: **Start → Playing ⇄ Pause**, và **Game Over** khi chết. `restart-btn` / phím `R` đưa ván về lại `start` (điểm = 0, tick = 0) và giữ nguyên high score.
+- Máy trạng thái: **Start → Playing ⇄ Pause**, và **Game Over** khi chết. `restart-btn` / phím `R` bắt đầu ván mới và **vào thẳng `playing`** (điểm = 0, tick = 0) và giữ nguyên high score.
 
 ## 8. Cấu trúc thư mục
 
