@@ -24,7 +24,6 @@ function config(
     jevBaseUrl: baseUrl,
     maxCalls: overrides.maxCalls ?? 0,
     maxCallsPerIp: overrides.maxCallsPerIp ?? 0,
-    ipIdleResetMs: 600_000,
     timeoutMs: 1000,
     port: 3000,
     host: '127.0.0.1',

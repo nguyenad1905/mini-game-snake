@@ -4,7 +4,7 @@ import type { Decision } from '../src/core/planner/certify.ts';
 import { certifyDecision } from '../src/core/planner/certify.ts';
 import { DIRECTION_ORDER, legalMoves } from '../src/core/planner/legal.ts';
 import type { Direction } from '../src/core/types.ts';
-import type { ServerConfig } from './config.ts';
+import { IP_BUDGET_WINDOW_MS, type ServerConfig } from './config.ts';
 import type { ValidState } from './stateValidator.ts';
 import { validateState } from './stateValidator.ts';
 
@@ -26,9 +26,8 @@ const DEFAULT_IP = 'unknown';
 /** Aggregate budget for one client IP, across all of its session ids. */
 interface IpBucket {
   calls: number;
-  lastSeenAt: number;
-  /** Last tick seen per session id; used to detect a genuine new game. */
-  readonly sessions: Map<string, number>;
+  /** Start of a FIXED window; never slid by traffic, including rejected calls. */
+  windowStart: number;
 }
 
 /** What every transport writes back to the browser. */
@@ -194,19 +193,12 @@ export class JevProxy {
     const ip = request.clientIp ?? DEFAULT_IP;
     const now = this.now();
     let bucket = this.ipBudgets.get(ip);
-    if (bucket === undefined || now - bucket.lastSeenAt >= this.config.ipIdleResetMs) {
-      bucket = { calls: 0, lastSeenAt: now, sessions: new Map() };
+    if (bucket === undefined || now - bucket.windowStart >= IP_BUDGET_WINDOW_MS) {
+      bucket = { calls: 0, windowStart: now };
       this.ipBudgets.set(ip, bucket);
     }
-    bucket.lastSeenAt = now;
-
-    // Only an ALREADY-SEEN session that has passed tick 0 may start a new
-    // game. A brand-new id must never reset the IP bucket (the option B hole).
-    const lastTick = bucket.sessions.get(session);
-    if (lastTick !== undefined && lastTick > 0 && state.tick === 0) {
-      bucket.calls = 0;
-    }
-    bucket.sessions.set(session, state.tick);
+    // No tick/session-based reset: a client-controlled field may never grant
+    // a fresh IP budget, and a 429 must not extend the fixed window.
 
     const used = this.budgets.get(session) ?? 0;
     if (this.config.maxCalls > 0 && used >= this.config.maxCalls) {

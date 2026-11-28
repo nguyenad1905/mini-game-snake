@@ -7,17 +7,16 @@ export interface ServerConfig {
   readonly model: string;
   readonly jevBaseUrl: string;
   readonly maxCalls: number;
-  /** Total calls allowed per client IP across every session id. 0 = unlimited. */
+  /** Total calls allowed per client IP per fixed window, across all session ids. 0 = unlimited. */
   readonly maxCallsPerIp: number;
-  /** Idle window after which an IP budget is forgotten. */
-  readonly ipIdleResetMs: number;
   readonly timeoutMs: number;
   readonly port: number;
   readonly host: '127.0.0.1';
 }
 
 export const DEFAULT_MAX_CALLS = 500;
-export const DEFAULT_IP_IDLE_RESET_MS = 600_000;
+/** Fixed (non-sliding) window for the aggregate per-IP budget. */
+export const IP_BUDGET_WINDOW_MS = 60_000;
 export const DEFAULT_TIMEOUT_MS = 12_000;
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -82,8 +81,13 @@ export function loadConfig(env: Env, cwd: string): ServerConfig {
     model: read('JEV_MODEL') || 'jev-latest',
     jevBaseUrl: read('JEV_BASE_URL') || 'https://api.typesafe.ai/v1/systemone',
     maxCalls,
-    maxCallsPerIp: integer(read('JEV_MAX_CALLS_PER_IP'), maxCalls * 2, 0),
-    ipIdleResetMs: integer(read('JEV_IP_IDLE_RESET_MS'), DEFAULT_IP_IDLE_RESET_MS, 0),
+    // New name follows the review; the older name stays as a fallback so an
+    // existing .env.example keeps working until Guard-Bot updates its docs.
+    maxCallsPerIp: integer(
+      read('JEV_MAX_CALLS_PER_IP_PER_MINUTE') ?? read('JEV_MAX_CALLS_PER_IP'),
+      maxCalls * 2,
+      0,
+    ),
     timeoutMs: integer(read('JEV_TIMEOUT_MS'), DEFAULT_TIMEOUT_MS, 1),
     port: integer(read('PORT'), 3000, 1),
     host: '127.0.0.1',

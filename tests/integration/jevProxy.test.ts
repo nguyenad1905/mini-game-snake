@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GRID_H, GRID_W } from '../../src/core/constants.ts';
-import type { ServerConfig } from '../../server/config.ts';
+import { IP_BUDGET_WINDOW_MS, type ServerConfig } from '../../server/config.ts';
 import { JevProxy } from '../../server/jevProxy.ts';
 import type { ProxyRequest } from '../../server/jevProxy.ts';
 import { installNoNetworkGuard } from './noNetwork.ts';
@@ -61,7 +61,6 @@ function config(
     readonly apiKey?: string;
     readonly maxCalls?: number;
     readonly maxCallsPerIp?: number;
-    readonly ipIdleResetMs?: number;
     readonly timeoutMs?: number;
   } = {},
 ): ServerConfig {
@@ -71,7 +70,6 @@ function config(
     jevBaseUrl: baseUrl,
     maxCalls: overrides.maxCalls ?? 0,
     maxCallsPerIp: overrides.maxCallsPerIp ?? 0,
-    ipIdleResetMs: overrides.ipIdleResetMs ?? 600_000,
     timeoutMs: overrides.timeoutMs ?? 1000,
     port: 3000,
     host: '127.0.0.1',
@@ -351,7 +349,7 @@ describe('T6 Jev proxy', () => {
   });
 });
 
-describe('G-W1 v1 aggregate IP budget', () => {
+describe('G-W1 v1 aggregate IP budget (fixed 60s window)', () => {
   const request = (sessionId: string, tick: number) => ({
     ...post(alignedState(tick)),
     sessionId,
@@ -371,32 +369,37 @@ describe('G-W1 v1 aggregate IP budget', () => {
     }
   });
 
-  it('an already-known id starting a new game resets the IP bucket', async () => {
+  it('a rejected tick 1 -> tick 0 never refills an exhausted IP bucket', async () => {
     const stub = await startStub({ status: 200, body: goodAnswer });
     try {
-      const proxy = new JevProxy(config(stub.url, { maxCallsPerIp: 1 }));
-      expect((await proxy.handle(request('game-a', 5))).status).toBe(200);
-      expect((await proxy.handle(request('game-a', 6))).status).toBe(429);
-      // Same id, already seen above tick 0, now signals a new game.
-      expect((await proxy.handle(request('game-a', 0))).status).toBe(200);
+      const proxy = new JevProxy(config(stub.url, { maxCalls: 1, maxCallsPerIp: 2 }));
+      expect((await proxy.handle(request('s-aaaaaa', 0))).status).toBe(200);
+      expect((await proxy.handle(request('s-bbbbbb', 0))).status).toBe(200);
+      expect((await proxy.handle(request('s-cccccc', 0))).status).toBe(429);
+      // Even a session that did reach tick 1 may not reset the bucket with tick 0.
+      expect((await proxy.handle(request('s-aaaaaa', 1))).status).toBe(429);
+      expect((await proxy.handle(request('s-aaaaaa', 0))).status).toBe(429);
+      expect((await proxy.handle(request('s-cccccc', 0))).status).toBe(429);
+      expect((await proxy.handle(request('s-dddddd', 0))).status).toBe(429);
       expect(stub.requests).toHaveLength(2);
     } finally {
       stub.server.close();
     }
   });
 
-  it('an idle IP gets a fresh bucket after the configured window', async () => {
+  it('the window is fixed: traffic does not slide it, and it resets at 60s', async () => {
     const stub = await startStub({ status: 200, body: goodAnswer });
     try {
       let now = 0;
-      const proxy = new JevProxy(config(stub.url, { maxCallsPerIp: 1, ipIdleResetMs: 100 }), {
-        now: () => now,
-      });
+      const proxy = new JevProxy(config(stub.url, { maxCallsPerIp: 1 }), { now: () => now });
       expect((await proxy.handle(request('game-a', 1))).status).toBe(200);
-      now = 99;
-      expect((await proxy.handle(request('game-a', 2))).status).toBe(429);
-      now = 199;
-      expect((await proxy.handle(request('game-a', 3))).status).toBe(200);
+      now = IP_BUDGET_WINDOW_MS - 1;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        expect((await proxy.handle(request('game-b', 1))).status).toBe(429);
+      }
+      // The rejected traffic above must not push the window start forward.
+      now = IP_BUDGET_WINDOW_MS;
+      expect((await proxy.handle(request('game-a', 2))).status).toBe(200);
       expect(stub.requests).toHaveLength(2);
     } finally {
       stub.server.close();
