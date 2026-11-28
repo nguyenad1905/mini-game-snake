@@ -1,0 +1,67 @@
+import { GRID_H, GRID_W } from './core/constants';
+import type { Cell, DeathReason, Direction, GameState, GameStatus } from './core/types';
+
+/** Read-only snapshot of the game state exposed to the test harness. */
+export interface SnakeStateSnapshot {
+  readonly status: GameStatus;
+  readonly score: number;
+  readonly highScore: number;
+  readonly direction: Direction;
+  readonly tick: number;
+  readonly deathReason: DeathReason;
+  readonly grid: { readonly w: number; readonly h: number };
+  readonly snake: readonly Cell[];
+  readonly food: Cell | null;
+}
+
+declare global {
+  interface Window {
+    /** Test hook: latest frozen snapshot of the game state. */
+    __SNAKE_STATE__?: SnakeStateSnapshot;
+  }
+}
+
+/** Copies a cell into a new frozen object. */
+function cloneCell(cell: Cell): Cell {
+  return Object.freeze({ x: cell.x, y: cell.y });
+}
+
+/**
+ * Builds a frozen copy of the state.
+ *
+ * Every mutable part (the snake array, each cell and the food) is copied
+ * before it is frozen, so the snapshot never shares a reference with the
+ * live state and can never be modified from the outside.
+ */
+function buildSnapshot(state: GameState): SnakeStateSnapshot {
+  const snake = state.snake.map(cloneCell);
+  const food = state.food === null ? null : cloneCell(state.food);
+  const grid = Object.freeze({ w: GRID_W, h: GRID_H });
+
+  return Object.freeze({
+    status: state.status,
+    score: state.score,
+    highScore: state.highScore,
+    direction: state.direction,
+    tick: state.tick,
+    deathReason: state.deathReason,
+    grid,
+    snake: Object.freeze(snake),
+    food,
+  });
+}
+
+/**
+ * Exposes window.__SNAKE_STATE__ as a getter.
+ *
+ * The getter always returns the current state, so the harness never has to
+ * poll a stale copy. The internal random source and the storage adapter
+ * are never part of the snapshot.
+ */
+export function exposeTestState(getState: () => GameState): void {
+  Object.defineProperty(window, '__SNAKE_STATE__', {
+    configurable: true,
+    enumerable: true,
+    get: () => buildSnapshot(getState()),
+  });
+}
