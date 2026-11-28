@@ -128,6 +128,41 @@ Bản draft nằm **ngoài repo** tại `C:\Users\Quang Anh\.orca\bots\lead-bot-
 > **Nguyên tắc khi copy**: giữ nguyên **assert**; chỉ đổi *adapter* (tên hàm / chữ ký) nếu Dev-Bot khác tên so với §3.1 của plan. Anchor test tồn tại để **bắt sai lệch**, không để hòa giải sai lệch. Sai lệch thật ⇒ báo Guard-Bot để mở PR riêng sửa `planner.cycle.test.ts` của implementer.
 
 
+### 2.2 Bản anchor đã copy vào repo (sau T5 — 2026-11-29)
+
+Đúng thời điểm đã chốt ở §13 quy tắc 3 của plan chuẩn: copy **sau T5**, nên `src/core/agent/**` tồn tại và phần quét N5 chạy đủ phạm vi `planner/` + `agent/`.
+
+Bản copy đặt ở `tests/unit/planner.cycle.anchor.test.ts` (PR riêng, nhánh `chore/anchor-test`, không đụng nhánh `feature/phase2-jev` của implementer để tránh non-fast-forward).
+
+**Adapter: KHÔNG cần** — tên hàm và chữ ký khớp §3.1 (`isCycleAligned(state)`, `certifiedCycleMove(state)` nhận `SnakeSource`/`GameState`; `buildCycle(width, height)` có default `GRID_W/GRID_H`). Assert giữ **nguyên vẹn** so với bản đã kiểm chứng ngoài repo.
+
+Chạy trên nhánh `chore/anchor-test` (base = `main` sau khi merge T5, commit `c498b92`):
+
+| Hạng mục | Kết quả |
+|---|---|
+| `npm run typecheck` | sạch |
+| `npm test` | **13 file / 133 test xanh** (12 file / 115 test của implementer + 18 anchor) |
+| `npm run build` | OK |
+| Anchor riêng | **18/18 xanh**, 2,48 s |
+
+**Mutation check (10 ca) — chạy lại trên implementation thật trong repo:**
+
+| # | Mutation | Kết quả mong đợi | Kết quả thật |
+|---|---|---|---|
+| M1 | bỏ ô `(0,1)` khỏi đường về của chu trình | đỏ | **5 fail** (N1, N2, N4 × 3 seed) |
+| M2 | `certifiedCycleMove` trả sai hướng | đỏ | **4 fail** (N3, N4 × 3 seed) |
+| M3 | file mới hardcode `141` / `12` | đỏ | **1 fail** (N5 đúng file đó) |
+| M4 | file mới `BOARD_SIZE = 20` | đỏ (luật iv) | **1 fail** (N5) |
+| M5 | file mới so sánh `x >= 20` | đỏ (luật iv) | **1 fail** (N5) |
+| M6 | file mới dùng `GRID_W` mà không import constants | đỏ | **1 fail** (N5) |
+| M7 | file mới `W = 20` | đỏ (luật iv) | **1 fail** (N5) |
+| M8 | `141` **chỉ nằm trong comment** | xanh (không báo động giả) | **xanh** ✔ |
+| M9 | `12`/`20` ngoài ngữ cảnh board (`RETRY_DELAY_SECONDS = 12`, `TIMEOUT_SECONDS = 20`, `HASH = 12`) | xanh | **xanh** ✔ |
+| M10 | file mới trong `src/core/agent/` hardcode `141` | đỏ | **1 fail** (N5) ⇒ chứng minh `agent/` **có** được quét |
+
+Hoàn nguyên ⇒ 18/18 xanh. Kết luận: anchor test **không vacuous** — bắt được cả lỗi thật (M1–M7, M10) lẫn không báo động giả (M8, M9).
+
+
 ---
 
 ## 3. Rủi ro còn lại mình sẽ theo dõi khi review
@@ -152,6 +187,54 @@ Sau khi có bản build chạy được, mình sẽ tự kiểm tra bằng trìn
 3. `?mode=jev&jev=safe` → thấy `jev-veto` + lý do `breaks-cycle`, ván vẫn 397.
 4. Tắt server proxy (hoặc trỏ `JEV_BASE_URL` sai) → game **không đứng**, tự fallback planner.
 5. Screenshot các trạng thái trên (lưu vào thư mục bot home, **không** lưu vào repo).
+
+### 4.1 Kết quả nghiệm thu T5 (2026-11-29) — chạy thật sau khi T5 merge (`c498b92`)
+
+Chạy `npm run dev` (Vite) ở nhánh `chore/anchor-test` và kiểm tra bằng **Playwright MCP** (trình duyệt thật, không mock DOM). Vì T6 (proxy) chưa có, mình dựng **stub proxy** bằng `addInitScript` chặn `POST /api/jev/move` và trả payload đúng contract §3.7 của plan — đủ để kiểm tra phía client (agent loop + panel + prefetch + fallback).
+
+**Ảnh lưu ngoài repo** (đúng quy tắc: không commit ảnh vào GitHub): `evidence/planner-mode.png`, `evidence/jev-force-panel.png` trong thư mục bot home.
+
+#### Phần ĐÚNG (không cần sửa)
+
+| Hạng mục | Kết quả đo được |
+|---|---|
+| `?mode=planner` | `agent-mode=planner`, **`jevCalls=0`**, `errors=0` ✔ |
+| Ván offline đủ 397 điểm — chạy **core thật trong trình duyệt** (import `/src/core/**` qua dev server), 3 seed | seed 1 → **397**, seed 42 → **397**, seed 12345 → **397**; `deathReason='filled'`; `offCycle=0`; `missingCertifiedMove=0` ✔ |
+| `?mode=jev&jev=auto` khi rắn còn trên chu trình | **0 lần gọi API** ✔ (đúng "auto = certified-first, không tốn tiền") |
+| `?mode=jev&jev=safe` | gọi đúng mỗi **20 tick** (`tick=0, 20, …`) ✔ |
+| Proxy **chết** (404) | game **không đứng**: vẫn tick đều, tự fallback planner, `errors` tăng; đạt trần `maxCalls=500` ⇒ `budgetExhausted=1` và **vẫn chạy tiếp** ✔ |
+| Proxy **chậm 1500 ms** | nhịp tick **9,48/s** so với kỳ vọng 10/s ⇒ latency **không** kéo theo nhịp tick ✔ (§3.5 đạt) |
+| Proxy trả action **đảo chiều 180°** | bị client chặn, rắn **vẫn ở trên chu trình** ✔ |
+| Panel | đủ 5 testid (`agent-mode`, `agent-decision`, `agent-reason`, `agent-latency`, `agent-detail`); hiện nhãn `(veto)` khi `source='jev-veto'`; `agent-detail` có `tokens=`, `calls=`, `vetoes=`, `budget=`, `errors=` ✔ |
+
+#### Phần LỖI — issue #13 (đã đính chính sau khi có proxy T6 thật)
+
+Ban đầu mình dựng lại bằng **stub proxy** trả payload thủ công. Sau khi **T6 có proxy thật** (PR #12), mình chạy lại **end-to-end** (Vite plugin mount `/api/*` + upstream Jev stub trả đúng format TypeSafe `answers.move.choice` + trình duyệt thật) và **đính chính mức độ**:
+
+| # | Mức | Vấn đề |
+|---|---|---|
+| **L2** | **Lỗi thật — xác nhận end-to-end** | Bộ đếm `stats.vetoes` chỉ tăng khi `source === 'jev' && !accepted`. Veto thật có `source === 'jev-veto'` (§3.4) ⇒ **`vetoes` luôn = 0**. Với proxy T6 thật (upstream luôn đề xuất nước đi lệch chu trình ⇒ veto mọi lần): `jevCalls=38`, panel hiện `jev-veto / breaks-cycle (veto)` **38 lần**, còn `vetoes=0` ⇒ **mâu thuẫn ngay trên panel**. Thêm: nhánh stale cũng tăng `vetoes` (`candidate.source === 'jev'`) — stale ≠ veto, và bị double-count với `errors`. Test `agent.loop.test.ts` dùng `source:'jev'` nên **xanh nhưng không bắt** được hình dạng payload thật. |
+| **L1** | WARN (đã hạ từ BLOCKER) | `applyDecision()` **không** kiểm `candidate.accepted === false` và **không** dùng `candidate.certified`. **Trong luồng production thì an toàn**, vì `server/jevProxy.ts` của T6 **tự certify ở server** (`certifyDecision(state, answer.choice)`) rồi mới trả về ⇒ `action` luôn là nước đi certified an toàn. Đo thật: proxy trả `{action:"right", proposed:"up", accepted:false, source:"jev-veto"}` ⇒ rắn **vẫn trên chu trình**. Nhưng nếu server trả payload **không certified** (server lỗi / bị can thiệp) thì client apply thẳng ⇒ rắn rời chu trình, điểm dừng 0. §3.5 yêu cầu *"luôn re-validate … trước khi apply"*; client hiện chỉ re-validate **legality**, chưa re-validate bằng certifier ⇒ thiếu lớp phòng thủ thứ hai. |
+
+Chi tiết + đề xuất sửa + bằng chứng: **issue #13** (kèm comment đính chính). Lỗi nằm trong `src/core/agent/agent.ts` + `tests/unit/agent.loop.test.ts` (file của Dev-Bot) ⇒ mình **không** tự sửa, theo §13 quy tắc 1 của plan.
+
+#### Phần ĐÚNG đã xác minh thêm với proxy T6 THẬT (không chỉ stub)
+
+| Hạng mục | Kết quả đo được |
+|---|---|
+| `GET /api/status` | `200 {"jevConfigured":true,"model":"jev-latest","maxCalls":500}` — **không** lộ key ✔ |
+| Proxy → upstream (payload đúng format TypeSafe) | `200`, `confidence=0.91`, `usage={input_tokens:512, output_tokens:37}` ✔ |
+| `?mode=jev&jev=force` + proxy thật | `jevCalls=38`, rắn **vẫn trên chu trình**, panel: `jev-veto / breaks-cycle (veto)`, `tokens=512+37` ✔ |
+| `?mode=jev&jev=safe` + proxy thật | gọi **2 lần** trong ~37 tick (mỗi 20 tick) ✔ |
+| `?mode=jev&jev=auto` + proxy thật, rắn còn trên chu trình | **0 lần gọi API** ✔ |
+| Upstream chết (network abort) | game **không đứng**: 11,0 tick/s so với 12,5 kỳ vọng, `errors` tăng, vẫn chơi ✔ |
+| Budget server (`JEV_MAX_CALLS=3` + `?maxCalls=3`) | `jevCalls=3`, `budgetExhausted=1`, game **vẫn chạy**, rắn vẫn trên chu trình ✔ |
+| Key trong response / log | **không** thấy ✔ |
+
+#### Điểm còn treo
+
+- Mục 2 ở trên (panel với **key thật**) vẫn **chưa** kiểm được: máy **không có `TYPESAFE_API_KEY`** ⇒ mình dùng upstream stub (key giả) để dựng đúng đường HTTP. Phần `source=jev` + `usage` + `latencyMs` **đã** kiểm được qua stub; cần chạy lại với key thật ở T8.
+- Mục 3 (`jev=safe` vẫn đủ **397 điểm** khi có veto thật): mới kiểm được phần veto **hiện đúng** trên panel. Cần chạy trọn ván 397 điểm ở T7/T8 (với `jev=safe`, mỗi 20 tick có 1 lần veto ⇒ cần xác nhận vẫn đủ 397).
 
 ---
 
