@@ -478,7 +478,11 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
 | `purity.test.ts` | mọi file `src/core/**` (kể cả `planner/`, `agent/`) không chứa `window/document/localStorage/fetch/setTimeout/requestAnimationFrame` và không import từ `ui/`/`platform/` |
 | `replay.test.ts` | replay cùng seed cho `final` giống hệt |
 
-> **Tiêu chuẩn chất lượng test — không được "vacuous" (test rỗng):** mỗi test phải **bắt được lỗi thật**. Bắt buộc làm ít nhất **1 mutation check** trước khi merge: sửa hành vi đúng một chỗ (ví dụ bỏ 1 ô trong đường về của chu trình) và xác nhận test **đỏ** đúng chỗ; sau đó hoàn nguyên. Mẫu tham chiếu đã chạy thật: bỏ ô `(0,1)` của đường về ⇒ **5 test FAIL** (N1, N2, N4 × 3 seed) ⇒ test bắt lỗi thật, không phải assert hụt.
+> **Tiêu chuẩn chất lượng test — không được "vacuous" (test rỗng):** mỗi test phải **bắt được lỗi thật**. Bắt buộc làm ít nhất **1 mutation check** trước khi merge: sửa hành vi đúng một chỗ (ví dụ bỏ 1 ô trong đường về của chu trình) và xác nhận test **đỏ** đúng chỗ; sau đó hoàn nguyên. Mẫu tham chiếu **đã chạy thật** (Guard-Bot kiểm chứng độc lập ngoài repo, commit `ec93c1b`):
+> - (M1) bỏ ô `(0,1)` khỏi đường về của chu trình ⇒ **5 test FAIL** (N1, N2, N4 × 3 seed);
+> - (M2) `certifiedCycleMove` trả sai hướng (`'left'`) ⇒ **4 test FAIL** (N3, N4 × 3 seed);
+> - (M3) thêm file `src/core/planner/bad.ts` hardcode `12` và `141` ⇒ **N5 FAIL**.
+> ⇒ Cả 3 mutation đều bị bắt ⇒ bộ test không rỗng. Khi implementer nộp PR, tôi sẽ yêu cầu ít nhất **1 mutation check** tương tự.
 > Lưu ý kỹ thuật khi quét source trong test: **kiểm trên raw source**, không kiểm trên code đã strip — module specifier là string literal nên bị mất, dẫn tới đỏ sai.
 
 ### 6.2 Integration (`tests/integration/`)
