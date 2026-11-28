@@ -157,6 +157,34 @@ describe('T6 Jev proxy', () => {
     }
   });
 
+  it('certifies an off-cycle proposal server-side and returns a safe veto payload', async () => {
+    // Upstream always proposes 'up', which is legal but off-cycle for the
+    // aligned starting snake. The proxy must never forward that action.
+    const offCycleAnswer = {
+      answers: {
+        move: { choice: 'up', confidence: 0.91, probabilities: { up: 0.7, right: 0.2 } },
+      },
+      model: 'jev-1.14.0',
+      usage: { input_tokens: 512, output_tokens: 37 },
+    };
+    const stub = await startStub({ status: 200, body: offCycleAnswer });
+    try {
+      const response = await new JevProxy(config(stub.url)).handle(post(alignedState()));
+      expect(response.status).toBe(200);
+      const body = record(response.body);
+      expect(body['proposed']).toBe('up');
+      expect(body['accepted']).toBe(false);
+      expect(body['source']).toBe('jev-veto');
+      expect(body['reason']).toBe('breaks-cycle');
+      expect(body['certified']).toBe('right');
+      // The browser receives the certified move, never the rejected proposal.
+      expect(body['action']).toBe('right');
+      expect(body['action']).not.toBe(body['proposed']);
+    } finally {
+      stub.server.close();
+    }
+  });
+
   it('reports status without leaking the key', async () => {
     const proxy = new JevProxy(config('http://127.0.0.1:1/v1/systemone'));
     const response = await proxy.handle({ method: 'GET', url: '/api/status', contentType: null, bodyText: '' });
