@@ -9,7 +9,7 @@ const CORE_DIR = resolve(PROJECT_DIR, 'src/core');
 const UI_DIR = resolve(PROJECT_DIR, 'src/ui');
 const PLATFORM_DIR = resolve(PROJECT_DIR, 'src/platform');
 
-/** Browser identifiers that must never appear in the pure core. */
+/** Browser and I/O identifiers that must never appear in the pure core. */
 const DOM_IDENTIFIERS = [
   'window',
   'document',
@@ -17,6 +17,10 @@ const DOM_IDENTIFIERS = [
   'requestAnimationFrame',
   'HTMLCanvasElement',
   'navigator',
+  'fetch',
+  'setTimeout',
+  'setInterval',
+  'XMLHttpRequest',
 ] as const;
 
 /** Core modules the engine layer is built on. */

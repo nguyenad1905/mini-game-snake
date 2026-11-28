@@ -8,7 +8,8 @@ import {
 } from '../../src/core/agent/agent';
 import type { AgentDecision, AgentLoop } from '../../src/core/agent/types';
 import { createGame, start, step } from '../../src/core/engine';
-import { buildAgentSnapshot } from '../../src/testBridge';
+import { buildAgentSnapshot, exposeAgentState, exposeTestState } from '../../src/testBridge';
+import type { SnakeStateSnapshot } from '../../src/testBridge';
 
 function playingLoop(): AgentLoop {
   const state = createGame();
@@ -44,6 +45,49 @@ describe('agent loop', () => {
     applyDecision(state, loop, candidate);
     expect(state.queued).toEqual(['up']);
     expect(loop.lastDecision?.action).toBe('right');
+  });
+
+  it('never queues a move when the FIFO buffer holds two entries', () => {
+    const state = createGame();
+    start(state);
+    state.queued = ['up', 'right'];
+    const loop = playingLoop();
+    const candidate = candidateFor(state, { action: 'down', stateTick: state.tick });
+    applyDecision(state, loop, candidate);
+    expect(state.queued).toEqual(['up', 'right']);
+  });
+
+  it('rejects an out-of-board proposal and falls back to the planner', () => {
+    const state = createGame();
+    start(state);
+    state.snake = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 2, y: 0 },
+    ];
+    state.direction = 'right';
+    const loop = playingLoop();
+    const candidate = candidateFor(state, { action: 'up', stateTick: state.tick, source: 'jev' });
+    applyDecision(state, loop, candidate);
+    expect(state.queued).not.toContain('up');
+    expect(loop.stats.vetoes).toBe(1);
+    expect(loop.lastDecision?.action).toBe('down');
+    expect(['planner', 'forced']).toContain(loop.lastDecision?.source);
+  });
+
+  it('keeps ticking when every move request fails', () => {
+    const state = createGame();
+    start(state);
+    const loop = playingLoop();
+    for (let tick = 0; tick < 5; tick += 1) {
+      // A failed provider resolves to no candidate at all.
+      applyDecision(state, loop, null);
+      step(state);
+    }
+    expect(state.status).toBe('playing');
+    expect(state.tick).toBe(5);
+    expect(loop.lastDecision?.source).toBe('planner');
+    expect(loop.stats.errors).toBe(0);
   });
 
   it('rejects a 180 degree proposal and falls back to the planner', () => {
@@ -114,6 +158,67 @@ describe('agent loop', () => {
     if (snapshot.lastDecision !== null) {
       expect(Object.isFrozen(snapshot.lastDecision)).toBe(true);
       expect(Object.isFrozen(snapshot.lastDecision.legal)).toBe(true);
+    }
+  });
+});
+
+describe('test bridge contracts', () => {
+  it('keeps __SNAKE_STATE__ read-only, cloned and frozen', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const fakeWindow: Record<string, unknown> = {};
+    Object.defineProperty(globalThis, 'window', {
+      value: fakeWindow,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const state = createGame();
+      exposeTestState(() => state);
+      const getter = Object.getOwnPropertyDescriptor(fakeWindow, '__SNAKE_STATE__')?.get;
+      expect(getter).toBeDefined();
+      if (getter === undefined) return;
+      const snapshot = getter.call(fakeWindow) as SnakeStateSnapshot;
+      expect(Object.isFrozen(snapshot)).toBe(true);
+      expect(Object.isFrozen(snapshot.snake)).toBe(true);
+      expect(snapshot.snake).not.toBe(state.snake);
+      expect(snapshot.score).toBe(0);
+      state.score = 999;
+      expect(snapshot.score).toBe(0);
+      expect(() => {
+        (snapshot as { score: number }).score = 5;
+      }).toThrow(TypeError);
+    } finally {
+      if (original === undefined) {
+        Reflect.deleteProperty(globalThis, 'window');
+      } else {
+        Object.defineProperty(globalThis, 'window', original);
+      }
+    }
+  });
+
+  it('exposes __SNAKE_AGENT__ through a getter too', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const fakeWindow: Record<string, unknown> = {};
+    Object.defineProperty(globalThis, 'window', {
+      value: fakeWindow,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const loop = playingLoop();
+      exposeAgentState(() => loop);
+      const getter = Object.getOwnPropertyDescriptor(fakeWindow, '__SNAKE_AGENT__')?.get;
+      expect(getter).toBeDefined();
+      if (getter === undefined) return;
+      const snapshot = getter.call(fakeWindow);
+      expect(Object.isFrozen(snapshot)).toBe(true);
+      expect(snapshot).toMatchObject({ mode: 'planner', running: false });
+    } finally {
+      if (original === undefined) {
+        Reflect.deleteProperty(globalThis, 'window');
+      } else {
+        Object.defineProperty(globalThis, 'window', original);
+      }
     }
   });
 });
