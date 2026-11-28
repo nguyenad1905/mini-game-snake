@@ -246,7 +246,7 @@ Quy tắc bắt buộc:
 | `jev` + `?jev=safe` | Gọi Jev **định kỳ** (mỗi N tick) nhưng veto nếu phá chu trình | ✅ có kiểm soát | Vẫn 397/397 mà vẫn demo được panel |
 
 **Trần chi phí (`?maxCalls=`, owner duyệt gọi mỗi tick):**
-- `maxCalls` = số lần gọi Jev tối đa **mỗi ván**. Mặc định **500**; `?maxCalls=0` = không giới hạn (chỉ dùng khi owner cố ý đo chi phí).
+- `maxCalls` = số lần gọi Jev tối đa **mỗi ván**. Mặc định **500** (**đã chốt** theo owner 2026-11-28); `?maxCalls=0` = không giới hạn (chỉ dùng khi owner cố ý đo chi phí).
 - Vượt trần ⇒ server trả `429 budget-exceeded` và agent **fallback về planner** ⇒ game vẫn chạy, không mất tiền vô ích.
 - Panel + `__SNAKE_AGENT__.stats` hiển thị `jevCalls`, `vetoes`, `budgetExhausted`, `totalLatencyMs`.
 - **Mặc định `?jev=auto`** ⇒ mở game bình thường **không** đốt tiền. `force` phải **tự gõ tay** trên URL.
@@ -496,9 +496,9 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
   - **key không xuất hiện** trong bất kỳ response/body lỗi nào.
 - **Cấm network thật trong test:** `tests/integration/noNetwork.ts` chặn `globalThis.fetch` trừ khi URL là `127.0.0.1` ⇒ test vô tình gọi `api.typesafe.ai` sẽ **fail ngay** thay vì đốt tiền.
 
-### 6.3 E2E — tạm thời chưa quyết (owner #5)
+### 6.3 E2E — ĐÃ QUYẾT: không đưa vào CI Phase 2, để Phase 3 (owner 2026-11-28)
 
-Playwright sẽ thêm dependency lớn ⇒ **không** đưa vào CI bắt buộc ở Phase 2. Khi owner quyết, mở job `e2e` **không required**, chạy `?mode=planner` và assert `score > 0` + `status === 'gameover'`. Đề xuất: Phase 3.
+Playwright sẽ thêm dependency lớn ⇒ **không** đưa vào CI bắt buộc ở Phase 2. Owner đã chốt: **E2E Playwright không vào CI Phase 2, chuyển sang Phase 3**. Ở Phase 3 sẽ mở job `e2e` **không required**, chạy `?mode=planner` và assert `score > 0` + `status === 'gameover'`.
 
 **Nghiệm thu browser thủ công (không phải CI job):** dùng Playwright MCP chạy `?mode=planner` và `?mode=jev&jev=force`, chụp ảnh + log kèm PR. Quy tắc:
 - **Log đã redact**: không có `Authorization`, không có giá trị `TYPESAFE_API_KEY`, payload/response của Jev phải che phần nhạy cảm.
@@ -602,14 +602,26 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 
 ---
 
-## 10. Câu hỏi còn lại (đang chờ owner — khớp item #2 trong chat team)
+## 10. Quyết định của owner — ĐÃ CHỐT (2026-11-28)
 
-| # | Câu hỏi | Trạng thái | Gợi ý của Guard-Bot |
+| # | Câu hỏi | Quyết định của owner | Ghi vào plan ở đâu |
 |---|---|---|---|
-| 0 | **Duyệt bản plan chuẩn + mở khóa T4** (task đầu tiên) | ⏳ chờ owner | Duyệt PR #3 ⇒ T4 bắt đầu ngay; T5..T8 mở khoá lần lượt sau khi T4 đạt DoD |
-| 1 | **E2E Playwright trong CI** | owner: "tạm thời chưa quyết" | Để Phase 3; hiện CI = unit + bench + integration, nghiệm thu browser thủ công (Playwright MCP) theo §6.3 |
-| 2 | **Trần `maxCalls` mặc định 500/ván** | ⏳ chờ owner | Giữ 500 như plan; có thể hạ xuống 200 nếu owner muốn kiểm soát chi phí chặt hơn |
-| 3 | **Issue GitHub để gắn `Closes #<n>`** | ⏳ chờ owner | Mở PR trực tiếp từ plan (PR #3) là đủ cho tài liệu; nếu owner muốn theo dõi bằng issue thì tạo issue "Phase 2: Jev auto-play" và gắn vào các PR T4..T8 |
+| 0 | Duyệt kế hoạch + mở khóa task đầu tiên | ✅ **DUYỆT** — Dev-Bot bắt đầu **T4** ngay; T5..T8 mở khóa lần lượt sau khi task trước đạt DoD | §5 |
+| 1 | E2E Playwright trong CI | ❌ **KHÔNG** đưa vào CI Phase 2 — **để Phase 3** | §6.3 |
+| 2 | Trần `maxCalls` mặc định | ✅ giữ **500 lần gọi/ván** (`?maxCalls=0` = không giới hạn, chỉ dùng khi cố ý đo chi phí) | §3.6, §3.7 |
+| 3 | Issue GitHub để gắn `Closes #<n>` | ✅ **CÓ** — mỗi task có 1 issue, PR gắn `Closes #<n>` tương ứng | bảng dưới |
+
+**Mapping task ↔ issue (PR phải gắn `Closes #<n>` tương ứng):**
+
+| Task | Issue | Nhánh PR (theo §5) | Trạng thái issue |
+|---|---|---|---|
+| **T4** Planner/Certifier thuần TS | **#4** | `feature/phase2-jev` | `ready-for-dev` + `in-progress` |
+| **T5** Agent loop + chế độ auto + panel quyết định | **#5** | `feature/phase2-jev` | `ready-for-dev` |
+| **T6** Proxy Jev + config + plugin Vite dev | **#6** | `feature/phase2-jev` | `ready-for-dev` |
+| **T7** Benchmark + replay JSON bằng Vitest | **#7** | `feature/phase2-jev` | `ready-for-dev` |
+| **T8** Tích hợp + README + CI gate | **#8** | `feature/phase2-jev` | `ready-for-dev` |
+
+**Nhãn trạng thái (quy ước review):** issue/PR đang chờ Guard-Bot review ⇒ `needs-review`; có BLOCKER hoặc CI đỏ ⇒ `needs-fix`; quá 3 vòng hoặc cần owner quyết ⇒ `needs-human`.
 
 ---
 
