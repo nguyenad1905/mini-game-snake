@@ -188,6 +188,39 @@ Sau khi có bản build chạy được, mình sẽ tự kiểm tra bằng trìn
 4. Tắt server proxy (hoặc trỏ `JEV_BASE_URL` sai) → game **không đứng**, tự fallback planner.
 5. Screenshot các trạng thái trên (lưu vào thư mục bot home, **không** lưu vào repo).
 
+### 4.1 Kết quả nghiệm thu T5 (2026-11-29) — chạy thật sau khi T5 merge (`c498b92`)
+
+Chạy `npm run dev` (Vite) ở nhánh `chore/anchor-test` và kiểm tra bằng **Playwright MCP** (trình duyệt thật, không mock DOM). Vì T6 (proxy) chưa có, mình dựng **stub proxy** bằng `addInitScript` chặn `POST /api/jev/move` và trả payload đúng contract §3.7 của plan — đủ để kiểm tra phía client (agent loop + panel + prefetch + fallback).
+
+**Ảnh lưu ngoài repo** (đúng quy tắc: không commit ảnh vào GitHub): `evidence/planner-mode.png`, `evidence/jev-force-panel.png` trong thư mục bot home.
+
+#### Phần ĐÚNG (không cần sửa)
+
+| Hạng mục | Kết quả đo được |
+|---|---|
+| `?mode=planner` | `agent-mode=planner`, **`jevCalls=0`**, `errors=0` ✔ |
+| Ván offline đủ 397 điểm — chạy **core thật trong trình duyệt** (import `/src/core/**` qua dev server), 3 seed | seed 1 → **397**, seed 42 → **397**, seed 12345 → **397**; `deathReason='filled'`; `offCycle=0`; `missingCertifiedMove=0` ✔ |
+| `?mode=jev&jev=auto` khi rắn còn trên chu trình | **0 lần gọi API** ✔ (đúng "auto = certified-first, không tốn tiền") |
+| `?mode=jev&jev=safe` | gọi đúng mỗi **20 tick** (`tick=0, 20, …`) ✔ |
+| Proxy **chết** (404) | game **không đứng**: vẫn tick đều, tự fallback planner, `errors` tăng; đạt trần `maxCalls=500` ⇒ `budgetExhausted=1` và **vẫn chạy tiếp** ✔ |
+| Proxy **chậm 1500 ms** | nhịp tick **9,48/s** so với kỳ vọng 10/s ⇒ latency **không** kéo theo nhịp tick ✔ (§3.5 đạt) |
+| Proxy trả action **đảo chiều 180°** | bị client chặn, rắn **vẫn ở trên chu trình** ✔ |
+| Panel | đủ 5 testid (`agent-mode`, `agent-decision`, `agent-reason`, `agent-latency`, `agent-detail`); hiện nhãn `(veto)` khi `source='jev-veto'`; `agent-detail` có `tokens=`, `calls=`, `vetoes=`, `budget=`, `errors=` ✔ |
+
+#### Phần LỖI — đã mở issue #13
+
+| # | Mức | Vấn đề |
+|---|---|---|
+| **L1** | **BLOCKER** | `applyDecision()` **không** kiểm tra `candidate.accepted === false` và **không** dùng `candidate.certified`. Proxy trả payload veto (`accepted=false`, `source='jev-veto'`, `action='up'`) ⇒ client vẫn `applyDirection('up')` ⇒ **rắn rời khỏi chu trình Hamiltonian**, điểm dừng ở 0. Vi phạm §2 ("mọi nước đi thực thi đều phải qua certifier") và §3.5 ("luôn re-validate … trước khi apply"). |
+| **L2** | WARN | Bộ đếm `stats.vetoes` chỉ tăng khi `source === 'jev' && !accepted`. Nhưng veto thật có `source === 'jev-veto'` theo §3.4 ⇒ **`vetoes` luôn = 0** khi proxy trả veto thật (đo được: `jevCalls=29`, `vetoes=0`, trong khi panel ghi `jev-veto / breaks-cycle (veto)` — mâu thuẫn ngay trên panel). Test `agent.loop.test.ts` hiện dùng `source:'jev'` nên **không bắt** được hình dạng payload thật. |
+
+Chi tiết + đề xuất sửa + bằng chứng đầy đủ: **issue #13**. Lỗi nằm trong `src/core/agent/agent.ts` (file của Dev-Bot) ⇒ mình **không** tự sửa, theo §13 quy tắc 1 của plan.
+
+#### Điểm còn treo (cần T6/T8)
+
+- Mục 2 ở trên (panel với **key thật**, `source=jev`, `usage`, `latencyMs`) **chưa kiểm được** vì T6 chưa có proxy và máy **không có `TYPESAFE_API_KEY`**. Sẽ nghiệm thu lại ở T8.
+- Mục 3 (`jev=safe` nhìn thấy `jev-veto` + lý do `breaks-cycle` **và vẫn 397 điểm**) mới chỉ kiểm được một nửa: phần veto **có** hiện đúng trên panel, nhưng với `source='jev-veto'` + `action` là nước đi an toàn thì ván vẫn phải đủ 397 — cần chạy lại khi có proxy thật.
+
 ---
 
 ## 5. Câu hỏi còn lại (theo §10 của plan chuẩn, mình đồng ý)
