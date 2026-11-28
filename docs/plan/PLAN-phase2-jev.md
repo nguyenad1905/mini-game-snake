@@ -482,7 +482,9 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
 > - (M1) bỏ ô `(0,1)` khỏi đường về của chu trình ⇒ **5 test FAIL** (N1, N2, N4 × 3 seed);
 > - (M2) `certifiedCycleMove` trả sai hướng (`'left'`) ⇒ **4 test FAIL** (N3, N4 × 3 seed);
 > - (M3) thêm file `src/core/planner/bad.ts` hardcode `12` và `141` ⇒ **N5 FAIL**.
-> ⇒ Cả 3 mutation đều bị bắt ⇒ bộ test không rỗng. Khi implementer nộp PR, tôi sẽ yêu cầu ít nhất **1 mutation check** tương tự.
+> - (M4) thêm `src/core/agent/` hợp lệ (dùng `GRID_W`, import từ `../constants`) ⇒ **14/14 xanh**, **không đỏ sai** (luật "phải import constants" không bắt oan); hardcode `141` trong `agent/types.ts` ⇒ **N5 FAIL đúng file đó**.
+> ⇒ Cả 4 mutation đều bị bắt ⇒ bộ test không rỗng. Khi implementer nộp PR, tôi sẽ yêu cầu ít nhất **1 mutation check** tương tự.
+> **Phạm vi quét N5 theo thời điểm:** `src/core/planner/` có từ **T4**, `src/core/agent/` chỉ có từ **T5** ⇒ ở PR T4 phần quét `agent/` sẽ hiện **SKIPPED** (có chủ đích, không phải lỗi).
 > Lưu ý kỹ thuật khi quét source trong test: **kiểm trên raw source**, không kiểm trên code đã strip — module specifier là string literal nên bị mất, dẫn tới đỏ sai.
 
 ### 6.2 Integration (`tests/integration/`)
