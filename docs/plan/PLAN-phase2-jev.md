@@ -370,6 +370,13 @@ npm test -- tests/bench            # chạy 100 ván planner, assert 100/100 vá
 
 > Nếu sau này cần CLI `npm run bench` cho người không chạy test: xuất ra 1 script mỏng gọi `vitest run tests/bench` (không thêm dep). Không viết `scripts/bench.ts` chạy bằng `node` ⇒ tránh vấn đề build TS ở CI.
 
+**Ngân sách thời gian CI (đo thật 2026-11-28, mô phỏng 20x20 theo chu trình):**
+- 1 ván đi hết bàn tốn **≈ 39.700 tick** (đo: 30 ván = 1.190.625 tick, avg 39.688).
+- **100 ván ≈ 5,5 s** thời gian mô phỏng thuần trên Node ⇒ CI Node 22 vẫn rất dư thời gian (timeout job hiện 10 phút).
+- ⇒ **Bắt buộc: KHÔNG đặt `expect()` trong vòng lặp nóng** (hàng chập nghìn assertion mỗi ván ⇒ CI chậm và thông báo lỗi khó đọc). Ghi sai lệch vào biến, **assert một lần sau vòng lặp**.
+- Với 100 ván, dùng mô phỏng nhẹ (head-index thay vì copy mảng thân) nếu cần; nếu dùng engine thật thì vẫn ổn (~5–10 s) nhưng phải assert một lần.
+
+
 ---
 
 ## 4. Cấu trúc thư mục dự kiến (Phase 2)
@@ -449,7 +456,7 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
 | **T4** | Planner/Certifier thuần TS | `src/core/planner/**`, `tests/unit/planner.*.test.ts` | `buildCycle(20,20)` gồm đúng 400 ô khép kín; **`createGame()` mặc định phải `isCycleAligned === true`**; `certifiedCycleMove` trả `'right'`; `legalMoves` khớp luật engine (kể cả ô đuôi sẽ rút); heuristic xếp hạng đúng 4 tiêu chí; **hướng lowercase xuyên suốt**; **gộp assert "neo" N1..N5** (N1 400 ô không trùng; N2 khép kín + mọi cặp kề 4 hướng kể cả cuối–đầu; N3 align + `certified='right'`; N4 ≥ 100 seed offline đều 397 điểm, **0 fetch**, có `noNetwork` guard; N5 **không hardcode 12/141**, hằng số đọc từ `src/core/constants.ts`); `npm test` xanh; `purity.test.ts` mở rộng phủ `core/planner` |
 | **T5** | Agent loop + chế độ + UI panel | `src/core/agent/**`, `src/platform/{jevClient,seed}.ts`, `src/platform/urlParams.ts`, `src/ui/{hud,agentPanel}.ts`, `src/testBridge.ts`, `index.html` | `?mode=planner` chơi tự động tới khi lấp đầy bàn (397) trong browser; **prefetch 1 quyết định + nhịp tick không bị mạng chặn**; **lỗi mạng ⇒ fallback planner, game không đứng**; agent **không** gửi nước đi khi FIFO đầy (test bắt buộc); `window.__SNAKE_AGENT__` deep-frozen; **panel quyết định** hiển thị source/reason/latency/token; `__SNAKE_STATE__` **không đổi hành vi** |
 | **T6** | Proxy Jev + config + dev plugin | `server/**`, `tsconfig.server.json`, `tests/integration/jevProxy.test.ts` | Proxy bind `127.0.0.1`; key chỉ đọc từ env, **không** log, **không** trả về client; đủ mã lỗi 400/413/415/422/**429**/502/503/504 có test; **budget `maxCalls`** vượt ⇒ 429 + agent fallback; test dùng **stub server**, không gọi network thật; đọc key từ `.env` theo `server/config.ts` (`.env`/`.env.example` do **Guard-Bot** sở hữu, xem §13); **dev chạy qua Vite plugin** (không CORS) |
-| **T7** | Benchmark + replay (bằng Vitest) | `src/core/agent/{bench,replay}.ts`, `tests/bench/*.test.ts` | `tests/bench` assert **100/100 ván đạt 397** và `apiCalls = 0`; replay JSON phát lại khớp `final` từng trường; **không thêm dependency** (không `tsx`, không `--experimental-strip-types`) |
+| **T7** | Benchmark + replay (bằng Vitest) | `src/core/agent/{bench,replay}.ts`, `tests/bench/*.test.ts` | `tests/bench` assert **100/100 ván đạt 397** và `apiCalls = 0`; **assert một lần sau vòng lặp** (không `expect()` trong vòng lặp nóng — xem ngân sách CI ở §3.10); replay JSON phát lại khớp `final` từng trường; **không thêm dependency** (không `tsx`, không `--experimental-strip-types`) |
 | **T8** | Tích hợp + tài liệu + CI | `src/main.ts`, `README.md`, `.github/workflows/ci.yml` | `?mode=jev` chạy được với proxy + key thật (kiểm thử tay, có log); `?jev=force` chạy được và hiển thị đúng số lần gọi; README cập nhật đầy đủ contract Phase 2 (testid, `__SNAKE_AGENT__`, URL params, mã lỗi, cách chạy server/budget); CI xanh: typecheck app + server, test, build app + server, quét secret, no-network; PR mở về `main` |
 
 **Thứ tự:** T4 → T5 → T6 → T7 → T8 (T6 cung cấp proxy cho T5/T8; giữ tuần tự để tránh sửa chéo).
