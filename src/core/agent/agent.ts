@@ -98,16 +98,35 @@ export function applyDecision(
     !legalMoves(state).includes(candidate.action) ||
     OPPOSITE[state.direction] === candidate.action;
 
+  // A veto is identified by its source, never by `accepted` alone: planner
+  // and forced decisions also carry `accepted=false` when there is no proposal.
+  const jevVeto =
+    candidate !== null &&
+    (candidate.source === 'jev-veto' || (candidate.source === 'jev' && !candidate.accepted));
+
   let decision: AgentDecision;
   if (stale) {
-    if (candidate !== null) {
-      if (candidate.source === 'jev') loop.stats.vetoes += 1;
-      if (candidate.stateTick !== state.tick) loop.stats.errors += 1;
-    }
+    // A stale or unusable candidate is dropped, not vetoed: count it once as
+    // an error so `vetoes` keeps its contract-panel meaning.
+    if (candidate !== null) loop.stats.errors += 1;
     decision = plannerDecision(state);
+  } else if (jevVeto && candidate !== null) {
+    // Re-certify against the CURRENT state. The model's action is never
+    // executed when the certifier rejected it, even if it is still legal.
+    const safe = plannerDecision(state);
+    decision = {
+      ...candidate,
+      action: safe.action,
+      certified: safe.action,
+      accepted: false,
+      source: 'jev-veto',
+      reason: candidate.reason,
+      legal: safe.legal,
+      metrics: safe.metrics,
+    };
+    loop.stats.vetoes += 1;
   } else {
-    decision = candidate;
-    if (decision.source === 'jev' && !decision.accepted) loop.stats.vetoes += 1;
+    decision = candidate as AgentDecision;
   }
 
   loop.lastDecision = decision;
