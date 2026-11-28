@@ -268,6 +268,22 @@ Quy tắc bắt buộc:
 - Panel + `__SNAKE_AGENT__.stats` hiển thị `jevCalls`, `vetoes`, `budgetExhausted`, `totalLatencyMs`.
 - **Mặc định `?jev=auto`** ⇒ mở game bình thường **không** đốt tiền. `force` phải **tự gõ tay** trên URL.
 
+**Trần 2 lớp (chốt 2026-11-29 — owner duyệt phương án C, thay mô hình 1 lớp):**
+
+Một lớp **không đủ**, vì khoá budget luôn có thể bị "mua lại": key theo connection ⇒ client mở connection mới là có budget mới; key theo id do client tự sinh ⇒ client đổi id là có budget mới. Vì vậy trần gồm **2 lớp độc lập, cùng trả `429`**:
+
+| Lớp | Khoá | Trần | Reset |
+|---|---|---|---|
+| 1 — theo **ván** | header `X-Snake-Session` (client sinh **1 lần** khi bắt đầu ván; chỉ `[A-Za-z0-9_-]{8,64}`) | `JEV_MAX_CALLS` (= `?maxCalls=`, mặc định **500**) | ván mới ⇒ id mới ⇒ budget mới |
+| 2 — theo **IP/instance** | `remoteAddress` | `JEV_MAX_CALLS_PER_IP`, mặc định **`maxCalls * 2` = 1000** | session **đã biết** của IP báo **ván mới**, hoặc IP **idle** quá `JEV_IP_IDLE_RESET_MS` (mặc định **600000 ms = 10 phút**) |
+
+- **Định nghĩa "ván"**: một lượt chơi từ lúc bắt đầu/reload trang đến `gameover` hoặc reload. Client sinh id **một lần** khi bắt đầu ván và gửi ở **mọi** request `/api/jev/move`.
+- Header **thiếu hoặc sai định dạng** ⇒ server dùng session mặc định (`DEFAULT_SESSION`), **không** cấp budget mới ⇒ không thể "xin thêm call" bằng header rác.
+- **Lớp 2 là lớp bảo vệ chi phí, không phải chống đối khách**: người chơi đổi IP (ví dụ mạng di động) **có thể bị 429** ⇒ agent fallback planner, game vẫn chạy. Đây là hành vi **có chủ ý** (thà chặn còn hơn mất tiền) — ghi rõ ở README §4 khi làm T8 để owner không hiểu nhầm lúc demo.
+- **Không dùng trần IP tích luỹ** (không reset): sau N ván từ cùng IP sẽ cạn budget ⇒ demo T8 mất Jev; và **không dùng cửa sổ quá ngắn** (ví dụ per-minute) vì người chơi nhiều ván liên tiếp trong 1 phút sẽ bị 429 oan.
+- Cả 2 lớp dùng **cùng shape** response `429 budget-exceeded` hiện tại ⇒ client **không** phải đổi contract, chỉ tăng `budgetExhausted` trong panel.
+- **Bắt buộc có test tầng transport** (`createAppServer` thật, connection mới cho mỗi request): 4 connection + cùng session id ⇒ `[200,429,429,429]`; session id mới ⇒ `200`; đổi session id mỗi request ⇒ vẫn bị **lớp 2** chặn; quay lại id ván cũ ⇒ `429`. Mutation bỏ đọc `sessionId:` phải làm test **đỏ** (nếu không, test rỗng — xem §6).
+
 ### 3.7 Proxy Jev (`server/`)
 
 | Route | Method | Nội dung |
