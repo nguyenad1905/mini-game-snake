@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GRID_H, GRID_W } from '../../src/core/constants.ts';
 import type { ServerConfig } from '../../server/config.ts';
 import { JevProxy } from '../../server/jevProxy.ts';
 import type { ProxyRequest } from '../../server/jevProxy.ts';
@@ -146,7 +147,7 @@ describe('T6 Jev proxy', () => {
       const payload = record(JSON.parse(stub.requests[0]?.body ?? '{}'));
       expect(payload['model']).toBe('jev-latest');
       const jevState = record(payload['state']);
-      expect(jevState['board']).toEqual({ width: 20, height: 20 });
+      expect(jevState['board']).toEqual({ width: GRID_W, height: GRID_H });
       expect(jevState['head']).toEqual({ x: 10, y: 10 });
       expect(jevState['body']).toHaveLength(3);
       expect(jevState['legal_actions']).toContain('right');
@@ -281,8 +282,28 @@ describe('T6 Jev proxy', () => {
       expect(record(record(limited.body)['error'])['code']).toBe('budget-exceeded');
       expect(stub.requests).toHaveLength(1);
 
-      // A new game starts at tick 0 and gets a fresh budget.
+      // Only an explicit server-side reset grants a fresh budget.
+      proxy.resetBudget();
       expect((await proxy.handle(post(alignedState(0)))).status).toBe(200);
+      expect(stub.requests).toHaveLength(2);
+    } finally {
+      stub.server.close();
+    }
+  });
+
+  it('does not let a client reset the budget by sending tick=0 (G-W1)', async () => {
+    const stub = await startStub({ status: 200, body: goodAnswer });
+    try {
+      const proxy = new JevProxy(config(stub.url, { maxCalls: 1 }));
+      expect((await proxy.handle(post(alignedState(0)))).status).toBe(200);
+      const bypass = await proxy.handle(post(alignedState(0)));
+      expect(bypass.status).toBe(429);
+      expect(record(record(bypass.body)['error'])['code']).toBe('budget-exceeded');
+      expect(stub.requests).toHaveLength(1);
+
+      // A different server-assigned session has its own budget.
+      const other = await proxy.handle({ ...post(alignedState(0)), sessionId: 'tab-2' });
+      expect(other.status).toBe(200);
       expect(stub.requests).toHaveLength(2);
     } finally {
       stub.server.close();

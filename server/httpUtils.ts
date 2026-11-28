@@ -1,7 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-/** Raw request guard: well below the 15 KB Jev payload limit, but bounded. */
-export const MAX_RAW_BODY_BYTES = 1024 * 1024;
+/** Raised for bodies over the 15 KB Jev payload limit so transport maps to 413. */
+export class BodyTooLargeError extends Error {
+  constructor() {
+    super('request body too large');
+  }
+}
+
+/** Same 15 KB ceiling as the proxy's payload limit. */
+export const MAX_RAW_BODY_BYTES = 15 * 1024;
 
 /** Collects a request body without trusting Content-Length. */
 export function readBody(req: IncomingMessage, limit = MAX_RAW_BODY_BYTES): Promise<string> {
@@ -11,7 +18,7 @@ export function readBody(req: IncomingMessage, limit = MAX_RAW_BODY_BYTES): Prom
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > limit) {
-        reject(new Error('request body too large'));
+        reject(new BodyTooLargeError());
         req.destroy();
         return;
       }

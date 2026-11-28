@@ -14,7 +14,11 @@ export interface ProxyRequest {
   readonly url: string;
   readonly contentType: string | null;
   readonly bodyText: string;
+  /** Server-assigned session key; never taken from the request body. */
+  readonly sessionId?: string;
 }
+
+const DEFAULT_SESSION = 'default';
 
 /** What every transport writes back to the browser. */
 export interface ProxyResponse {
@@ -118,7 +122,7 @@ function routeOf(url: string): string {
  * The key is read from config, sent only to Jev, and never logged or returned.
  */
 export class JevProxy {
-  private calls = 0;
+  private readonly budgets = new Map<string, number>();
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly now: () => number;
 
@@ -130,9 +134,9 @@ export class JevProxy {
     this.now = options.now ?? Date.now;
   }
 
-  /** Exposed for tests and for a new in-process game. */
-  resetBudget(): void {
-    this.calls = 0;
+  /** Server-side reset for a new session; never driven by request fields. */
+  resetBudget(sessionId: string = DEFAULT_SESSION): void {
+    this.budgets.delete(sessionId);
   }
 
   status(): ProxyResponse {
@@ -171,15 +175,17 @@ export class JevProxy {
     if (state === null) return failure(400, 'invalid-state');
     if (this.config.apiKey === '') return failure(503, 'jev-not-configured');
 
-    // A fresh game starts at tick 0; the per-game budget resets with it.
-    if (state.tick === 0) this.calls = 0;
-    if (this.config.maxCalls > 0 && this.calls >= this.config.maxCalls) {
+    // Budget belongs to a server-assigned session, never to a field the
+    // client controls: sending `tick: 0` repeatedly must not buy more calls.
+    const session = request.sessionId ?? DEFAULT_SESSION;
+    const used = this.budgets.get(session) ?? 0;
+    if (this.config.maxCalls > 0 && used >= this.config.maxCalls) {
       return failure(429, 'budget-exceeded');
     }
 
     const legal = legalMoves(state);
     if (legal.length === 0) return failure(422, 'no-legal-move');
-    this.calls += 1;
+    this.budgets.set(session, used + 1);
 
     const payload = buildJevPayload(state, legal, this.config.model);
     const serialized = JSON.stringify(payload);
