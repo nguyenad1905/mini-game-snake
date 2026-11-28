@@ -138,6 +138,25 @@ describe('agent loop', () => {
     expect(loop.lastDecision?.source).toBe('planner');
   });
 
+  it('counts a stale veto as an error, never as a veto', () => {
+    const state = createGame();
+    start(state);
+    const loop = playingLoop();
+    const staleVeto = candidateFor(state, {
+      action: 'right',
+      proposed: 'up',
+      accepted: false,
+      reason: 'breaks-cycle',
+      source: 'jev-veto',
+      certified: 'right',
+      stateTick: state.tick - 1,
+    });
+    applyDecision(state, loop, staleVeto);
+    expect(loop.stats.errors).toBe(1);
+    expect(loop.stats.vetoes).toBe(0);
+    expect(loop.lastDecision?.source).toBe('planner');
+  });
+
   it('executes the certified move instead of a vetoed proposal (real proxy payload)', () => {
     const state = createGame();
     start(state);
