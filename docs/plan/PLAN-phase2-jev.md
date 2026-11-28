@@ -8,7 +8,30 @@
 
 ---
 
-## 0. Bối cảnh Jev (đọc trước khi code)
+## 0. Quyết định của owner (2026-11-28)
+
+| # | Câu hỏi | Quyết định | Hệ quả trong plan |
+|---|---|---|---|
+| 1 | Cho phép gọi API mỗi tick? | **Có** — cho phép | Thêm chế độ `?jev=force` (gọi Jev **mỗi tick**). Vẫn bắt buộc có **trần `maxCalls`** + bộ đếm hiển thị, và **mặc định vẫn là `auto`** (certified-first, không đốt tiền). §3.6, §3.7, §7.3 |
+| 2 | `fetch` thuần hay `@typesafe-ai/sdk`? | **Zero-dependency (`fetch` thuần)** | Không thêm dependency runtime nào. §4.2 ghi rõ lý do + **điều kiện để đổi sang SDK** |
+| 3 | Server: script Node riêng hay plugin Vite dev? | **Cả hai, dùng chung 1 core module** | Dev = plugin Vite (mount thẳng, same-origin, không CORS); prod/preview = script Node (serve `dist/` + `/api/*`). §3.7 |
+| 4 | Có hiện panel "Jev đang nghĩ gì"? | **Có** | Panel quyết định là phần bắt buộc của T5, kèm testid mới. §3.8 |
+| 5 | E2E Playwright trong CI? | **Tạm thời chưa quyết** | CI Phase 2 = unit + integration (không Playwright). E2E để Phase 3. §6.3 |
+
+Bổ sung từ các bài review khác trong team (Lead-Bot — `docs/plan/REVIEW-phase2-jev-lead.md`) — **đã hợp nhất vào bản plan này**:
+
+| Đề xuất | Chỗ hợp nhất |
+|---|---|
+| Tách nhịp tick khỏi mạng (prefetch 1 quyết định, quyết định cũ thì bỏ, luôn có planner fallback) | §3.5 (thiết kế lại vòng lặp) |
+| Chạy bench/replay bằng **Vitest** thay vì `node scripts/*.ts` (không cần `tsx`, không cần `--experimental-strip-types`) | §3.9, §3.10, §5 (T7) |
+| Dùng `Direction` **lowercase** xuyên suốt, map 1-1 tại biên API | §3.2, §3.7 |
+| Thêm mode `jev-safe` + trần `maxCalls` | §3.6, §3.7 |
+
+> **Bản plan chuẩn của Phase 2 là file này** (`docs/plan/PLAN-phase2-jev.md`, PR #3). Các bản plan/review khác trong repo là **tài liệu tham khảo**, không phải nguồn chuẩn — xem §12.
+
+---
+
+## 0.1 Bối cảnh Jev (đọc trước khi code)
 
 | Khái niệm | Nội dung |
 |---|---|
@@ -31,9 +54,9 @@
 1. **Planner/Certifier thuần TS** (`src/core/planner/**`): xây chu trình Hamiltonian cho lưới 20x20, phát hiện rắn có nằm đúng chu trình, sinh nước đi *certified*, và fallback heuristic khi rắn đã lệch chu trình.
 2. **Agent loop** (`src/core/agent/**`): vòng lặp tự động — lấy state → xin nước đi → apply → tick tiếp. Tôn trọng input buffer FIFO max 2 của Phase 1 (không đảo 180°).
 3. **Tích hợp Jev API** qua **proxy cục bộ** (`server/**`): key chỉ ở server, browser không bao giờ chạm `api.typesafe.ai`.
-4. **Chế độ chơi** qua URL: `?mode=human|planner|jev`, `?seed=`, `?tickMs=`, `?jev=force`.
+4. **Chế độ chơi** qua URL: `?mode=human|planner|jev`, `?seed=`, `?tickMs=`, `?jev=auto|force`, `?maxCalls=`.
 5. **UI quyết định** (panel "Jev đang nghĩ gì"): nguồn quyết định (`planner` / `jev` / `jev-veto` / `forced`), lý do veto, legal actions, metrics, latency, token.
-6. **CLI benchmark + replay JSON**: chạy N ván offline (không gọi API) để kiểm chứng tính tất định, và phát lại ván đã lưu.
+6. **Benchmark + replay JSON** chạy bằng **Vitest** (không thêm dependency): 100 ván offline đều 397 điểm; replay phát lại khớp từng trường.
 7. **Mở rộng hợp đồng test**: `window.__SNAKE_AGENT__` (giữ nguyên `__SNAKE_STATE__`), testid mới cho panel.
 8. **CI mở rộng + review gate** (phần của Guard-Bot): typecheck server, test không được gọi network thật, quét rò rỉ secret, checklist review PR.
 
@@ -42,7 +65,7 @@
 - Deploy server ra Internet, auth/rate-limit cho proxy (proxy chỉ bind `127.0.0.1`).
 - Multi-player, leaderboard, UI đồ họa nâng cao.
 - Huấn luyện / fine-tune model.
-- E2E browser bắt buộc trong CI (Phase 2 chỉ cần unit + integration; xem §7.3).
+- **E2E browser bắt buộc trong CI** — owner "tạm thời chưa quyết" (§0 #5); đề xuất để Phase 3.
 - Đổi luật chơi, đổi kích thước lưới, đổi trải nghiệm `human` mặc định.
 
 ---
@@ -56,7 +79,7 @@
 │    ├─ mode=planner: AgentLoop ← Planner/Certifier (thuần TS, offline)         │
 │    └─ mode=jev    : AgentLoop ← Certifier ← JevClient ──HTTP──┐                │
 │                                                                    │            │
-│  src/core/agent/  : vòng lặp async, quyết định, thống kê          │            │
+│  src/core/agent/  : vòng lặp async, prefetch, quyết định, thống kê │            │
 │  src/core/planner/: cycle, legal, heuristic, certify (thuần TS)   │            │
 │  src/testBridge.ts: window.__SNAKE_STATE__ (giữ nguyên)           │            │
 │                   + window.__SNAKE_AGENT__ (mới)                  │            │
@@ -65,7 +88,8 @@
                                                                   │ POST /api/jev/move
                                                                   ▼
 ┌──────────────────────── server (Node, chỉ 127.0.0.1) ─────────────────────────┐
-│  server/index.ts        : HTTP server + static dist/                          │
+│  server/index.ts        : HTTP server + static dist/  (prod/preview)          │
+│  server/vitePlugin.ts   : mount /api/* vào Vite dev server (dev)              │
 │  server/jevProxy.ts     : validate state → build payload → gọi Jev → map lỗi  │
 │  server/config.ts       : đọc .env (TYPESAFE_API_KEY, JEV_MODEL, JEV_BASE_URL)│
 │  TYPESAFE_API_KEY chỉ sống ở đây. Không log, không trả về client.           │
@@ -104,18 +128,23 @@ Phase 1 khởi tạo rắn: đầu `(10,10)`, thân `(9,10)`, `(8,10)`, hướng
 Trong chu trình trên, **hàng 10 là hàng chẵn → đi từ trái sang phải**, nên thứ tự trên chu trình là `... (8,10) → (9,10) → (10,10) → (11,10) → ...`.
 ⇒ Đầu rắn nằm đúng trên chu trình, thân nằm **ngay phía sau** trên chu trình, và nước đi tiếp theo của chu trình là `right` — **đúng hướng đang đi**. Không cần sửa Phase 1.
 
+> **Đã kiểm chứng bằng prototype** (Lead-Bot, 2026-11-28): dựng chu trình + mô phỏng đúng luật Phase 1 (ăn mồi không rút đuôi; ô đuôi rút trong tick đó vẫn hợp lệ) → **200/200 ván thắng, avg 397, max 397**. Kỳ vọng "planner 100/100 ván đạt 397" của plan là **bằng chứng được**, không phải suy đoán.
+> Ngược lại, "jev ≥ planner, 0 chết" và "heuristic giữ an toàn khi lệch chu trình" là **giả định** → bắt buộc đo bằng test, không được coi là sẵn có.
+
 ⇒ **Bắt buộc có test khẳng định điều này** (`tests/unit/planner.cycle.test.ts`): với `createGame()` mặc định, `cycleAligned(state) === true` và `certifiedMove(state) === 'right'`. Đây là test "neo" của cả Phase 2 — nếu ai đó sửa vị trí khởi tạo của Phase 1 thì test này đỏ và planner mất đảm bảo 397.
 
 **Hàm cần có (thuần TS, không I/O):**
 
 | Hàm | Chữ ký | Việc |
 |---|---|---|
-| `buildCycle(w, h)` | `(w: number, h: number) => Cell[]` | Dựng chu trình; throw nếu `w` hoặc `h` lẻ (chỉ hỗ trợ lưới vuông/chẵn — 20x20 thỏa) |
+| `buildCycle(w, h)` | `(w: number, h: number) => Cell[]` | Dựng chu trình; throw nếu `w` hoặc `h` lẻ (chỉ hỗ trợ lưới chẵn — 20x20 thỏa) |
 | `cycleIndexMap(cycle)` | `Map<string, number>` | key `x,y` → chỉ số trên chu trình |
 | `isCycleAligned(state)` | `(state) => boolean` | Thân rắn có nằm **đúng thứ tự ngược** trên chu trình không (đầu tại `i`, thân tại `i-1, i-2, ...`) |
 | `certifiedCycleMove(state)` | `(state) => Direction \| null` | Nước đi kế tiếp trên chu trình, `null` nếu không còn align |
 
-### 3.2 Nước đi hợp lệ (`src/core/planner/legal.ts`)
+### 3.2 Nước đi hợp lệ & hướng (`src/core/planner/legal.ts`)
+
+**Quy ước hướng (thống nhất toàn hệ thống):** `Direction` của Phase 1 là `'up' | 'down' | 'left' | 'right'` (**lowercase**). Giữ nguyên lowercase ở **mọi** tầng: core, agent, payload JSON, panel UI, replay. Chỉ map 1-1 tại biên API (không cần — `criteria` của Jev là map option tùy ý, dùng chính key lowercase cũng hợp lệ ⇒ **không cần bảng chuyển đổi nào**, giảm hẳn bề mặt lỗi so sánh đề xuất của model).
 
 `legalMoves(state): Direction[]` — tính đúng theo luật Phase 1:
 - Ngoài lưới → không hợp lệ.
@@ -172,47 +201,63 @@ Quy tắc:
 
 > Kết quả bảo đảm: **dù Jev trả về bất cứ gì, ván không bao giờ chết do nước đi của model.** Đây là tiêu chí nghiệm thu số 1.
 
-### 3.5 Agent loop (`src/core/agent/`)
+### 3.5 Agent loop (`src/core/agent/`) — tách nhịp tick khỏi mạng
 
-Vấn đề: lệnh gọi Jev mất hàng trăm ms → hàng giây, không đồng bộ với tick 150 ms.
+Vấn đề gốc: lệnh gọi Jev mất hàng trăm ms → hàng giây. Nếu vòng lặp là `await moveProvider()` rồi `sleep(tickMs)` thì `?jev=force` kéo một ván thành **hàng chục phút**, và game **đứng hình** khi mạng lỗi.
 
-**Thiết kế: ở chế độ tự động, agent sở hữu vòng lặp; clock của Phase 1 không tự chạy.**
+**Thiết kế: agent giữ nhịp `tickMs`, quyết định được prefetch trước.**
 
 ```
 agentLoop(state, { moveProvider, tickMs, onDecision }):
+  pending = null                       // quyết định đang chờ
   while (state.status !== 'gameover'):
-     if (state.status === 'start') start(state)
-     move = await moveProvider(state)      // planner hoặc Jev+certifier
-     if (!move) break
-     applyDirection(state, move)             // FIFO buffer của Phase 1
-     await sleep(tickMs)
-     step(state)                            // 1 tick
+    if (state.status === 'start') start(state)
+
+    if (pending === null) pending = await moveProvider(state)   // chỉ chờ khi CHƯA có quyết định
+    decision = pending
+    pending = null
+
+    if (decision.action === null) break
+
+    // FIFO buffer của Phase 1: chỉ gửi khi hàng đợi rỗng, và không đảo 180°
+    if (state.queued.length === 0 && decision.action !== opposite(state.direction)):
+        applyDirection(state, decision.action)
+
+    await sleep(tickMs)
+    step(state)                        // 1 tick
 ```
 
 Quy tắc bắt buộc:
-- `applyDirection` của Phase 1 **từ chối** hướng đối diện và từ chối khi hàng đợi đầy 2 phần tử. Agent phải **chờ hàng đợi rỗng** (`state.queued.length === 0`) trước khi yêu cầu nước đi mới — nếu không, nước đi của Jev có thể bị **bỏ rơi âm thầm** và rắn đi sai hướng (bug rất dễ mắc, phải có test).
+- **Prefetch 1 quyết định**: sau khi dùng quyết định hiện tại, **ngay lập tức** gọi `moveProvider` cho state kế tiếp và để nó "nổi" trong khi game vẫn tick ⇒ độ trễ mạng **không cộng** vào thời gian chơi. Quyết định cũ đến muộn ⇒ **bỏ** (state đã đổi) và dùng fallback planner.
+- **Luôn có planner làm fallback**: nếu `moveProvider` lỗi (network, 5xx, timeout) hoặc quyết định đến muộn ⇒ **dùng nước đi planner** ⇒ game **không bao giờ đứng**, và vẫn an toàn. Lỗi được ghi vào `stats` và panel.
+- `applyDirection` của Phase 1 **từ chối** hướng đối diện và từ chối khi hàng đợi đầy 2 phần tử ⇒ agent phải **chờ hàng đợi rỗng** (`state.queued.length === 0`) trước khi yêu cầu nước đi mới; nếu không, nước đi của Jev có thể bị **bỏ rơi âm thầm** và rắn đi sai hướng (bug rất dễ mắc, phải có test).
 - `step()` chỉ chạy khi `status === 'playing'` ✔ (đã có sẵn trong engine).
 - Khi `status === 'gameover'` → agent dừng, ghi `finalState`.
-- Agent **không** được tự restart nếu không có yêu cầu (tránh vòng lặp vô hạn khi model hỏng).
+- Agent **không** tự restart nếu không có yêu cầu (tránh vòng lặp vô hạn khi model hỏng).
 
-### 3.6 `moveProvider` — 3 chế độ
+### 3.6 `moveProvider` — các chế độ
 
 | Chế độ | Nguồn nước đi | Gọi API? | Kết quả kỳ vọng |
 |---|---|---|---|
-| `planner` | Chu trình (nếu align) → heuristic (nếu lệch) | ❌ | **397 điểm / 397 ván** (seed bất kỳ) |
-| `jev` | Certifier: nếu còn certified → dùng certified (không gọi API); nếu lệch chu trình → gọi Jev, veto nếu nguy hiểm | ✅ (chỉ khi cần) | ≥ planner về điểm, 0 chết |
-| `jev` + `?jev=force` | Luôn gọi Jev mỗi tick, certifier vẫn quyết định | ✅ mỗi tick | Dùng để **đo chi phí/latency** và demo panel quyết định |
+| `planner` | Chu trình (nếu align) → heuristic (nếu lệch) | ❌ | **397 điểm / 397 ván** (seed bất kỳ) — *đã kiểm chứng 200 ván* |
+| `jev` + `?jev=auto` (mặc định) | Certifier: nếu còn certified → dùng certified; nếu lệch chu trình → gọi Jev, veto nếu nguy hiểm | ✅ (chỉ khi cần) | ≥ planner về điểm, 0 chết |
+| `jev` + `?jev=force` | **Gọi Jev mỗi tick** (owner đã duyệt), certifier vẫn quyết định | ✅ mỗi tick | Dùng để demo panel + **đo chi phí/latency** |
+| `jev` + `?jev=safe` | Gọi Jev **định kỳ** (mỗi N tick) nhưng veto nếu phá chu trình | ✅ có kiểm soát | Vẫn 397/397 mà vẫn demo được panel |
 
-Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ vài trăm call ⇒ **chỉ chạy thủ công, không đưa vào CI**.
+**Trần chi phí (`?maxCalls=`, owner duyệt gọi mỗi tick):**
+- `maxCalls` = số lần gọi Jev tối đa **mỗi ván**. Mặc định **500**; `?maxCalls=0` = không giới hạn (chỉ dùng khi owner cố ý đo chi phí).
+- Vượt trần ⇒ server trả `429 budget-exceeded` và agent **fallback về planner** ⇒ game vẫn chạy, không mất tiền vô ích.
+- Panel + `__SNAKE_AGENT__.stats` hiển thị `jevCalls`, `vetoes`, `budgetExhausted`, `totalLatencyMs`.
+- **Mặc định `?jev=auto`** ⇒ mở game bình thường **không** đốt tiền. `force` phải **tự gõ tay** trên URL.
 
 ### 3.7 Proxy Jev (`server/`)
 
 | Route | Method | Nội dung |
 |---|---|---|
-| `/api/status` | GET | `{ jevConfigured: boolean, model: string }` — không lộ key |
+| `/api/status` | GET | `{ jevConfigured: boolean, model: string, maxCalls }` — không lộ key |
 | `/api/jev/move` | POST | `{ state, explain? }` → decision |
 
-**Payload gửi lên Jev** (bám sát `state`/`questions` của API chính thức):
+**Payload gửi lên Jev** (bám sát `state`/`questions` của API chính thức; hướng lowercase xuyên suốt):
 
 ```jsonc
 {
@@ -224,7 +269,7 @@ Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ 
     "food":  { "x": 3, "y": 7 },
     "score": 12,
     "tick": 45,
-    "legal_actions": ["UP", "DOWN", "LEFT", "RIGHT"],
+    "legal_actions": ["up", "down", "left", "right"],
     "instructions": "The snake has left its safe Hamiltonian cycle. Choose exactly one legal move that restores safety: keep the body able to reach its tail, keep free space connected, and do not seal off the food. The body includes the head at index zero. You cannot reverse into the body."
   },
   "questions": {
@@ -232,10 +277,10 @@ Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ 
       "type": "choice",
       "instructions": "Choose exactly one safe legal action to maximize long-term survival and eventually fill the board.",
       "criteria": {
-        "UP":    "Move snake head UP. Avoid collisions and future traps; prefer reachable food and preserve free space.",
-        "DOWN":  "Move snake head DOWN. ...",
-        "LEFT":  "Move snake head LEFT. ...",
-        "RIGHT": "Move snake head RIGHT. ..."
+        "up":    "Move snake head up. Avoid collisions and future traps; prefer reachable food and preserve free space.",
+        "down":  "Move snake head down. ...",
+        "left":  "Move snake head left. ...",
+        "right": "Move snake head right. ..."
       }
     }
   }
@@ -245,9 +290,9 @@ Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ 
 **Response trả về cho browser** (chuẩn hoá, không lộ chi tiết nội bộ):
 
 ```jsonc
-{ "action": "UP", "source": "jev", "confidence": 0.82, "probabilities": {...},
+{ "action": "up", "source": "jev", "confidence": 0.82, "probabilities": {...},
   "accepted": true, "reason": "safe-heuristic", "certified": null,
-  "legal": ["UP","DOWN"], "metrics": { "tailOk": true, "foodOk": true, "space": 180, "dist": 5 },
+  "legal": ["up","down"], "metrics": { "tailOk": true, "foodOk": true, "space": 180, "dist": 5 },
   "latencyMs": 812, "model": "jev-1.14.0", "usage": { "input_tokens": 420, "output_tokens": 30 } }
 ```
 
@@ -262,11 +307,22 @@ Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ 
 | 413 | payload > 15 KB |
 | 415 | `Content-Type` ≠ `application/json` |
 | 422 | không còn nước đi hợp lệ |
+| 429 | đã vượt trần `maxCalls` (budget) |
 | 502 | Jev trả lỗi / timeout mạng / `choice` không hợp lệ |
 | 504 | Jev timeout (mặc định 12 s) |
 | 503 | server chưa có `TYPESAFE_API_KEY` |
 
 **Không bao giờ** log `TYPESAFE_API_KEY`, không trả key trong body lỗi, không log toàn bộ payload ở mức `info` (payload chứa state game, không chứa bí mật — nhưng vẫn log ở mức `debug`).
+
+**Quyết định #3 — chạy server thế nào (owner duyệt: cả hai):**
+
+| Môi trường | Cách chạy | Vì sao |
+|---|---|---|
+| **Dev** (`npm run dev`) | **Vite plugin** (`server/vitePlugin.ts`) mount thẳng `/api/*` vào dev server | Cùng origin với app ⇒ **không CORS**, không cần mở thêm port, `npm run dev` là đủ. Key đọc từ `.env` ở máy dev ⇒ không xuống browser |
+| **Prod / preview** (`npm run preview`) | **Script Node độc lập** (`server/index.ts`) serve `dist/` + `/api/*`, bind `127.0.0.1` | Không phụ thuộc Vite, chạy được ở mọi nơi; là nơi duy nhất chứa key |
+
+Cả hai dùng **chung `server/jevProxy.ts`** ⇒ logic validate/payload/error-mapping chỉ có **một** bản, test được bằng Vitest.
+Client luôn gọi `/api/jev/move` (same-origin) → không cần biết port của proxy.
 
 ### 3.8 Tham số URL & hợp đồng test mới
 
@@ -275,14 +331,16 @@ Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ 
 | `?mode=` | `human` \| `planner` \| `jev` | `human` | Chế độ chơi |
 | `?seed=` | số nguyên | ngẫu nhiên | Seed cho `createRng(seed)` → ván **tất định**, cần cho replay/bench |
 | `?tickMs=` | 20..5000 | 150 | Giữ nguyên Phase 1 |
-| `?jev=` | `auto` \| `force` | `auto` | `force` = gọi Jev mỗi tick (demo/đo chi phí) |
+| `?jev=` | `auto` \| `force` \| `safe` | `auto` | `force` = gọi Jev **mỗi tick** (owner duyệt); `safe` = gọi định kỳ, veto nếu phá chu trình |
+| `?maxCalls=` | số nguyên ≥ 0 | 500 | Trần số lần gọi Jev mỗi ván; `0` = không giới hạn |
 
 **Test bridge:**
 - `window.__SNAKE_STATE__` — **giữ nguyên 100%** (contract đã merge, không được phá).
 - `window.__SNAKE_AGENT__` (mới) — snapshot chỉ-đọc, deep-clone + freeze:
-  `{ mode, running, lastDecision: { action, proposed, accepted, reason, source, certified, legal, metrics, latencyMs, confidence, usage }, stats: { ticks, jevCalls, vetoes, totalLatencyMs } }`.
+  `{ mode, running, lastDecision: { action, proposed, accepted, reason, source, certified, legal, metrics, latencyMs, confidence, usage }, stats: { ticks, jevCalls, vetoes, budgetExhausted, totalLatencyMs, errors } }`.
 
-**Testid mới (UI panel):** `agent-mode`, `agent-decision`, `agent-reason`, `agent-latency`. Phải cập nhật README §4 (danh sách testid) — nếu không, contract và code lệch nhau → `[BLOCKER]` khi review.
+**Panel UI (owner duyệt: CÓ)** — hiển thị: chế độ, nguồn quyết định, hành động, đề xuất của Jev, kết quả accept/veto + lý do, legal actions, metrics (`tailOk/foodOk/space/dist`), latency, token dùng, số lần gọi API / trần.
+**Testid mới:** `agent-mode`, `agent-decision`, `agent-reason`, `agent-latency`. Phải cập nhật README §4 (danh sách testid) — nếu không, contract và code lệch nhau → `[BLOCKER]` khi review.
 
 ### 3.9 Replay JSON
 
@@ -293,19 +351,23 @@ Ghi chú chi phí: `?jev=force` gọi API mỗi tick ⇒ 1 ván 397 điểm ≈ 
   "final": { "score": 397, "tick": 3970, "status": "gameover", "deathReason": "filled" } }
 ```
 
-- `scripts/replay.ts` đọc file → chạy lại core với cùng `seed` → **phải cho kết quả giống hệt** (`final` khớp từng trường). Khớp ⇒ chứng minh tính tất định của core.
+- Logic replay nằm ở `src/core/agent/replay.ts` (thuần TS) — test `tests/bench/replay.test.ts` chạy lại core với cùng `seed` → **phải cho kết quả giống hệt** (`final` khớp từng trường). Khớp ⇒ chứng minh tính tất định của core.
 
-### 3.10 CLI benchmark
+### 3.10 Benchmark (chạy bằng Vitest, không thêm dependency)
+
+Owner duyệt **zero-dependency** ⇒ **không** dùng `tsx`, **không** dùng `node --experimental-strip-types` (CI chạy Node 22, cờ thử nghiệm ⇒ CI dễ vỡ). Logic benchmark nằm ở `src/core/agent/bench.ts` (thuần TS), **assertion** nằm trong Vitest ⇒ nằm ngay trong `npm test` của CI:
 
 ```
-npm run bench -- 100 planner      # offline, không gọi API
-npm run bench -- 100 jev          # offline (planner làm certifier, Jev giả lập)
-npm run bench -- 20 jev --api     # CẦN key, gọi API thật — chạy tay, không CI
-npm run replay -- replays/xxx.json
+npm test -- tests/bench            # chạy 100 ván planner, assert 100/100 ván đạt 397 điểm
 ```
 
-Output: `games, wins, avgScore, maxScore, deaths{wall,self,filled}, avgTicks, jevCalls, avgLatencyMs`.
-**Kỳ vọng bắt buộc của `planner`: 100/100 ván đạt 397 điểm** (bằng chứng chu trình đúng).
+| Chế độ | Nguồn nước đi | Gọi API? | Kỳ vọng |
+|---|---|---|---|
+| `planner` | chu trình | ❌ | **100/100 ván đạt 397**, `deathReason = 'filled'` |
+| `jev` (offline) | planner làm certifier, Jev **giả lập** (không network) | ❌ | 100/100 ván đạt 397, `apiCalls = 0` |
+| `jev` (API thật) | gọi API | ✅ | **chạy tay**, có key, cần người canh — **không đưa vào CI** |
+
+> Nếu sau này cần CLI `npm run bench` cho người không chạy test: xuất ra 1 script mỏng gọi `vitest run tests/bench` (không thêm dep). Không viết `scripts/bench.ts` chạy bằng `node` ⇒ tránh vấn đề build TS ở CI.
 
 ---
 
@@ -314,13 +376,11 @@ Output: `games, wins, avgScore, maxScore, deaths{wall,self,filled}, avgTicks, je
 ```
 mini-game-snake/
 ├─ server/                      # MỚI — Node, chỉ bind 127.0.0.1
-│  ├─ index.ts                  # HTTP server: static dist/ + /api/*
-│  ├─ jevProxy.ts               # build payload, gọi Jev, map lỗi
+│  ├─ index.ts                  # HTTP server (prod/preview): static dist/ + /api/*
+│  ├─ vitePlugin.ts             # MỚI — mount /api/* vào Vite dev server
+│  ├─ jevProxy.ts               # build payload, gọi Jev, map lỗi, budget maxCalls
 │  ├─ stateValidator.ts         # validate state trước khi gọi API
-│  └─ config.ts                 # .env loader (không phụ thuộc ngoài)
-├─ scripts/
-│  ├─ bench.ts                  # CLI benchmark N ván
-│  └─ replay.ts                 # CLI phát lại replay JSON
+│  └─ config.ts                 # đọc .env (không phụ thuộc ngoài)
 ├─ src/
 │  ├─ core/
 │  │  ├─ planner/               # MỚI (thuần TS)
@@ -329,12 +389,14 @@ mini-game-snake/
 │  │  │  ├─ heuristic.ts        # afterMove, moveMetrics, chooseHeuristicMove
 │  │  │  └─ certify.ts          # certifyDecision(state, proposed) -> Decision
 │  │  └─ agent/                 # MỚI (thuần TS)
-│  │     ├─ agent.ts            # vòng lặp async, tôn trọng FIFO buffer
+│  │     ├─ agent.ts            # vòng lặp async + prefetch + fallback planner
+│  │     ├─ bench.ts            # MỚI — chạy N ván offline (thuần TS)
+│  │     ├─ replay.ts           # MỚI — phát lại replay JSON (thuần TS)
 │  │     └─ types.ts            # MoveProvider, AgentStats, AgentDecision
 │  ├─ platform/
 │  │  ├─ jevClient.ts           # MỚI — fetch tới proxy (chỉ trong browser)
 │  │  ├─ seed.ts                # MỚI — parseSeed + tạo rng tất định
-│  │  └─ urlParams.ts           # MỞ RỘNG: mode, seed, jev
+│  │  └─ urlParams.ts           # MỞ RỘNG: mode, seed, jev, maxCalls
 │  ├─ ui/
 │  │  ├─ hud.ts                 # MỞ RỘNG — panel quyết định
 │  │  └─ agentPanel.ts          # MỚI
@@ -345,34 +407,51 @@ mini-game-snake/
 │  │  ├─ planner.legal.test.ts
 │  │  ├─ planner.heuristic.test.ts
 │  │  ├─ planner.certify.test.ts
-│  │  ├─ agent.loop.test.ts      # MỚI — FIFO buffer, gameover, không restart
-│  │  ├─ bench.test.ts           # MỚI — 100 ván planner đều 397 điểm
+│  │  ├─ agent.loop.test.ts      # MỚI — FIFO buffer, prefetch, fallback khi lỗi mạng
 │  │  └─ purity.test.ts          # MỞ RỘNG — quét core/planner, core/agent
+│  ├─ bench/
+│  │  ├─ bench.planner.test.ts   # MỚI — 100 ván planner đều 397 điểm
+│  │  └─ replay.test.ts          # MỚI — replay khớp final
 │  └─ integration/
-│     ├─ jevProxy.test.ts        # MỚI — stub server, đủ mã lỗi 400/413/415/422/502/503/504
-│     └─ replay.test.ts          # MỚI — replay khớp final
-├─ tsconfig.server.json         # MỚI — build riêng cho server/scripts
-├─ .env.example                 # MỚI — TYPESAFE_API_KEY=, JEV_MODEL=, PORT=, JEV_BASE_URL=
-└─ docs/plan/PLAN-phase2-jev.md # file này
+│     ├─ jevProxy.test.ts        # MỚI — stub server, đủ mã lỗi 400/413/415/422/429/502/503/504
+│     └─ noNetwork.ts            # MỚI — chặn fetch ngoài 127.0.0.1
+├─ scripts/
+│  └─ check-secrets.mjs         # MỚI — CI quét rò rỉ TYPESAFE_API_KEY (không cần dep)
+├─ tsconfig.server.json         # MỚI — typecheck riêng cho server
+├─ .env.example                 # MỚI — TYPESAFE_API_KEY=, JEV_MODEL=, PORT=, JEV_BASE_URL=, JEV_MAX_CALLS=
+└─ docs/plan/PLAN-phase2-jev.md # file này (bản chuẩn)
 ```
 
-**Ràng buộc dependency:** giữ **zero runtime dependency** mới. Dùng `fetch` native (Node 22+/browser) thay vì `@typesafe-ai/sdk` để không thêm gói; SDK chỉ xem là phương án dự phòng nếu owner muốn (thì phải commit lockfile).
+### 4.1 Vì sao giữ zero-dependency (quyết định #2 của owner)
+
+| | `fetch` thuần (đã chọn) | `@typesafe-ai/sdk` |
+|---|---|---|
+| Dependency | **0 package mới** ⇒ `package-lock.json` không đổi, `npm ci` ổn định | +1 runtime dep, phải commit lockfile, có thể breaking-change theo phiên bản |
+| Type cho câu trả lời | tự định nghĩa interface + runtime validate (~40 dòng) | có sẵn type cho `choice/score/noul/box` |
+| Retry/backoff chuẩn | tự viết | có sẵn |
+| Phạm vi dùng thật | **1 endpoint + 1 câu hỏi `choice`** ⇒ SDK không mang lại giá trị lớn | hữu ích khi dùng **nhiều primitive** (score/noul/box) hoặc nhiều loại câu hỏi |
+| Theo quickstart chính thức | ✔ (ví dụ bash dùng `curl`) | ✔ |
+| Node yêu cầu | bất kỳ Node có `fetch` | ≥ 22.18 |
+
+**Điều kiện để đổi sang SDK (ghi lại để sau này không phải tranh luận lại):** khi (1) cần ≥ 2 loại primitive, **hoặc** (2) cần retry/backoff chuẩn của TypeSafe, **hoặc** (3) cần streaming. Trước đó giữ `fetch` thuần.
+
+Phần **validate state + timeout + map lỗi + budget** ta vẫn phải tự viết **dù chọn SDK hay không** ⇒ chọn SDK không giúp bớt phần khó nhất, chỉ bớt phần dễ.
 
 ---
 
 ## 5. Chia task — 5 task TUẦN TỰ (không chạy song song)
 
-Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + 1 PR nhỏ hoặc 1 commit trên cùng nhánh, review bởi Guard-Bot trước khi qua.
+Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của Guard-Bot trước khi qua.
 
 | # | Task | File sở hữu | Definition of Done |
 |---|---|---|---|
-| **T4** | Planner/Certifier thuần TS | `src/core/planner/**`, `tests/unit/planner.*.test.ts` | `buildCycle(20,20)` gồm đúng 400 ô khép kín; **`createGame()` mặc định phải `isCycleAligned === true`**; `certifiedCycleMove` trả `'right'`; `legalMoves` khớp luật engine (kể cả ô đuôi sẽ rút); heuristic xếp hạng đúng 4 tiêu chí; `npm test` xanh; `purity.test.ts` mở rộng phủ `core/planner` |
-| **T5** | Agent loop + chế độ + UI panel | `src/core/agent/**`, `src/platform/{jevClient,seed}.ts`, `src/platform/urlParams.ts`, `src/ui/{hud,agentPanel}.ts`, `src/testBridge.ts`, `index.html` | `?mode=planner` chơi tự động tới khi lấp đầy bàn (397) trong browser; agent **không** gửi nước đi khi FIFO đầy (test bắt buộc); `window.__SNAKE_AGENT__` deep-frozen; panel hiển thị source/reason/latency; `__SNAKE_STATE__` **không đổi hành vi** |
-| **T6** | Proxy Jev + config | `server/**`, `tsconfig.server.json`, `.env.example`, `.gitignore`, `tests/integration/jevProxy.test.ts` | Proxy bind `127.0.0.1`; key chỉ đọc từ env, **không** log, **không** trả về client; đủ mã lỗi 400/413/415/422/502/503/504 có test; test dùng **stub server**, không gọi network thật; `.env` được ignore |
-| **T7** | CLI bench + replay | `scripts/bench.ts`, `scripts/replay.ts`, `tests/unit/bench.test.ts`, `tests/integration/replay.test.ts` | `bench 100 planner` → **100/100 ván đạt 397**; `bench --api` chỉ chạy khi có key; replay JSON phát lại khớp `final` byte-for-byte; script chạy được bằng `npm run` (không cần cài tool ngoài) |
-| **T8** | Tích hợp + tài liệu + CI | `src/main.ts`, `README.md`, `.github/workflows/ci.yml`, `docs/plan/PLAN-phase2-jev.md` | `?mode=jev` chạy được với proxy + key thật (kiểm thử tay, có log); README cập nhật đầy đủ contract Phase 2 (testid, `__SNAKE_AGENT__`, URL params, mã lỗi, cách chạy server); CI xanh: typecheck app + server, test, build app + server, quét secret; PR mở về `main` |
+| **T4** | Planner/Certifier thuần TS | `src/core/planner/**`, `tests/unit/planner.*.test.ts` | `buildCycle(20,20)` gồm đúng 400 ô khép kín; **`createGame()` mặc định phải `isCycleAligned === true`**; `certifiedCycleMove` trả `'right'`; `legalMoves` khớp luật engine (kể cả ô đuôi sẽ rút); heuristic xếp hạng đúng 4 tiêu chí; **hướng lowercase xuyên suốt**; `npm test` xanh; `purity.test.ts` mở rộng phủ `core/planner` |
+| **T5** | Agent loop + chế độ + UI panel | `src/core/agent/**`, `src/platform/{jevClient,seed}.ts`, `src/platform/urlParams.ts`, `src/ui/{hud,agentPanel}.ts`, `src/testBridge.ts`, `index.html` | `?mode=planner` chơi tự động tới khi lấp đầy bàn (397) trong browser; **prefetch 1 quyết định + nhịp tick không bị mạng chặn**; **lỗi mạng ⇒ fallback planner, game không đứng**; agent **không** gửi nước đi khi FIFO đầy (test bắt buộc); `window.__SNAKE_AGENT__` deep-frozen; **panel quyết định** hiển thị source/reason/latency/token; `__SNAKE_STATE__` **không đổi hành vi** |
+| **T6** | Proxy Jev + config + dev plugin | `server/**`, `tsconfig.server.json`, `.env.example`, `.gitignore`, `tests/integration/jevProxy.test.ts` | Proxy bind `127.0.0.1`; key chỉ đọc từ env, **không** log, **không** trả về client; đủ mã lỗi 400/413/415/422/**429**/502/503/504 có test; **budget `maxCalls`** vượt ⇒ 429 + agent fallback; test dùng **stub server**, không gọi network thật; `.env` được ignore; **dev chạy qua Vite plugin** (không CORS) |
+| **T7** | Benchmark + replay (bằng Vitest) | `src/core/agent/{bench,replay}.ts`, `tests/bench/*.test.ts` | `tests/bench` assert **100/100 ván đạt 397** và `apiCalls = 0`; replay JSON phát lại khớp `final` từng trường; **không thêm dependency** (không `tsx`, không `--experimental-strip-types`) |
+| **T8** | Tích hợp + tài liệu + CI | `src/main.ts`, `README.md`, `.github/workflows/ci.yml` | `?mode=jev` chạy được với proxy + key thật (kiểm thử tay, có log); `?jev=force` chạy được và hiển thị đúng số lần gọi; README cập nhật đầy đủ contract Phase 2 (testid, `__SNAKE_AGENT__`, URL params, mã lỗi, cách chạy server/budget); CI xanh: typecheck app + server, test, build app + server, quét secret, no-network; PR mở về `main` |
 
-**Thứ tự:** T4 → T5 → T6 → T7 → T8. T6 (proxy) không phụ thuộc T5 nhưng **T5 cần T6** để chạy mode `jev` thật ⇒ giữ thứ tự tuần tự để tránh phải sửa chéo.
+**Thứ tự:** T4 → T5 → T6 → T7 → T8 (T6 cung cấp proxy cho T5/T8; giữ tuần tự để tránh sửa chéo).
 
 ---
 
@@ -385,24 +464,24 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + 1 PR nhỏ h
 | `planner.cycle.test.ts` | `buildCycle(20,20)` có **400 ô, không trùng, khép kín** (ô cuối kề ô đầu); `isCycleAligned(createGame()) === true`; `certifiedCycleMove(createGame()) === 'right'`; sau N tick bám chu trình vẫn align |
 | `planner.legal.test.ts` | vào tường → bỏ; vào thân → bỏ; vào **ô đuôi sẽ rút** → cho phép; đảo 180° → bỏ; ăn mồi thì thân không rút ⇒ ô đuôi là thân ⇒ bỏ |
 | `planner.heuristic.test.ts` | `tailOk` false ⇒ không được chọn khi có lựa chọn an toàn; `space` lớn hơn được ưu tiên; `dist` chỉ là tiêu chí cuối |
-| `planner.certify.test.ts` | 6/7 nhánh `reason`; `action` luôn ∈ `legal`; Jev đề xuất ngoài `legal` ⇒ `illegal` + fallback planner; rắn align + Jev đề xuất lệch ⇒ `breaks-cycle` + `action = certified` |
-| `agent.loop.test.ts` | agent không gửi nước đi khi `queued.length === 2`; không đảo 180° (rắn sống); dừng khi `gameover`; **không** tự restart; mỗi tick chỉ 1 `step()` |
-| `bench.test.ts` | 100 ván `planner` ⇒ **đều 397 điểm**, `deathReason = 'filled'` |
+| `planner.certify.test.ts` | đủ 7 nhánh `reason`; `action` luôn ∈ `legal`; Jev đề xuất ngoài `legal` ⇒ `illegal` + fallback planner; rắn align + Jev đề xuất lệch ⇒ `breaks-cycle` + `action = certified` |
+| `agent.loop.test.ts` | agent không gửi nước đi khi `queued.length === 2`; không đảo 180° (rắn sống); **mỗi tick vẫn đúng 1 `step()` dù mạng chậm**; **lỗi `moveProvider` ⇒ fallback planner, game không đứng**; dừng khi `gameover`; **không** tự restart |
+| `bench.planner.test.ts` | 100 ván `planner` ⇒ **đều 397 điểm**, `deathReason = 'filled'`, `apiCalls = 0` |
 | `purity.test.ts` | mọi file `src/core/**` (kể cả `planner/`, `agent/`) không chứa `window/document/localStorage/fetch/setTimeout/requestAnimationFrame` và không import từ `ui/`/`platform/` |
 | `replay.test.ts` | replay cùng seed cho `final` giống hệt |
 
 ### 6.2 Integration (`tests/integration/`)
 
 - `jevProxy.test.ts`: dựng **stub server** cục bộ (Node `http`, port ngẫu nhiên), trỏ `JEV_BASE_URL` vào nó, rồi kiểm tra:
-  - payload gửi lên Jev có đúng `model/state/questions.move.criteria` và `legal_actions` khớp `legalMoves`;
+  - payload gửi lên Jev có đúng `model/state/questions.move.criteria` và `legal_actions` khớp `legalMoves`; **option là lowercase** khớp `Direction`;
   - response chuẩn hoá đúng (`action`, `accepted`, `reason`, `latencyMs`);
-  - đủ mã lỗi: 400 (state sai) / 413 (>15 KB) / 415 (sai content-type) / 422 (không còn nước) / 502 (Jev lỗi, `choice` sai) / 503 (thiếu key) / 504 (timeout);
+  - đủ mã lỗi: 400 (state sai) / 413 (>15 KB) / 415 (sai content-type) / 422 (không còn nước) / **429 (vượt budget)** / 502 (Jev lỗi, `choice` sai) / 503 (thiếu key) / 504 (timeout);
   - **key không xuất hiện** trong bất kỳ response/body lỗi nào.
-- **Cấm network thật trong test:** thêm `tests/setup/noNetwork.ts` chặn `globalThis.fetch` trừ khi URL là `127.0.0.1` ⇒ test vô tình gọi `api.typesafe.ai` sẽ **fail ngay** thay vì đốt tiền.
+- **Cấm network thật trong test:** `tests/integration/noNetwork.ts` chặn `globalThis.fetch` trừ khi URL là `127.0.0.1` ⇒ test vô tình gọi `api.typesafe.ai` sẽ **fail ngay** thay vì đốt tiền.
 
-### 6.3 E2E (không bắt buộc trong CI ở Phase 2)
+### 6.3 E2E — tạm thời chưa quyết (owner #5)
 
-Playwright sẽ thêm dependency lớn ⇒ **không** đưa vào CI bắt buộc. Nếu owner muốn, mở job `e2e` **không required**, chạy `?mode=planner` và assert `score > 0` và `status === 'gameover'`. Đề xuất: để Phase 3.
+Playwright sẽ thêm dependency lớn ⇒ **không** đưa vào CI bắt buộc ở Phase 2. Khi owner quyết, mở job `e2e` **không required**, chạy `?mode=planner` và assert `score > 0` + `status === 'gameover'`. Đề xuất: Phase 3.
 
 ---
 
@@ -418,33 +497,39 @@ Playwright sẽ thêm dependency lớn ⇒ **không** đưa vào CI bắt buộc
 |---|---|---|
 | Typecheck app | `npm run typecheck` | giữ nguyên |
 | **Typecheck server** | `tsc -p tsconfig.server.json --noEmit` | server/scripts cũng phải strict |
-| **Test** | `npm test` | unit + integration (stub, không network) |
+| **Test** | `npm test` | unit + bench + integration (stub, không network) |
 | **Build app** | `npm run build` | giữ nguyên |
 | **Build server** | `npm run build:server` | server phải compile được trước khi merge |
 | **Quét secret** | script `scripts/check-secrets.mjs` | fail nếu có `TYPESAFE_API_KEY=<giá trị khác rỗng>` trong file tracked; `.env` phải nằm trong `.gitignore` |
-| **Guard network** | `tests/setup/noNetwork.ts` | chặn fetch ngoài `127.0.0.1` trong test |
+| **Guard network** | `tests/integration/noNetwork.ts` | chặn fetch ngoài `127.0.0.1` trong test |
 
 Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPESAFE_API_KEY`; nếu thiếu key, `server` trả 503 và test phải assert đúng 503 (không được skip test).
+
+> **Trạng thái hiện tại (đã kiểm tra 2026-11-28):** `.env` đã tồn tại (chỉ chứa `TYPESAFE_API_KEY`), **đã** nằm trong `.gitignore` (dòng 12), **chưa bao giờ** được commit, không có file `.env` nào trong lịch sử git ✔. Đề xuất `.gitignore` này được commit cùng PR (hiện đang là thay đổi chưa commit).
 
 ### 7.3 Checklist review PR Phase 2 (Guard-Bot)
 
 `[BLOCKER]` — chặn merge, gắn label `needs-fix`:
-1. **Rò rỉ secret**: key xuất hiện trong code, `.env` được commit, key trả về client, key ghi log.
+1. **Rò rỉ secret**: key xuất hiện trong code, `.env` được commit, key trả về client, key ghi log, `.gitignore` mất dòng `.env`.
 2. **Test gọi network thật** tới `api.typesafe.ai` hoặc bất kỳ host ngoài `127.0.0.1`.
-3. **Thiếu test cho nhánh lỗi proxy** (thiếu 1 trong 400/413/415/422/502/503/504 ⇒ thiếu test tương ứng).
+3. **Thiếu test cho nhánh lỗi proxy** (thiếu 1 trong 400/413/415/422/429/502/503/504 ⇒ thiếu test tương ứng).
 4. **Lọt DOM/IO vào `src/core`** (thêm `fetch`/`setTimeout`/`window` vào `core/planner` hoặc `core/agent`) — `purity.test.ts` phải bắt được.
 5. **Agent bỏ qua FIFO buffer** (gửi nước đi khi hàng đợi đầy, hoặc đảo 180°) ⇒ rắn có thể tự cắn cổ.
-6. **Thay đổi hợp đồng `window.__SNAKE_STATE__`** mà không có lý do + cập nhật README ⇒ đừng vỡ contract đã merge.
-7. **CI thiếu bước** (typecheck server / build server / quét secret) ⇒ chặn merge.
-8. **`bench planner` không đạt 397/397** ⇒ planner sai, đừng merge.
-9. Thêm dependency mà không cập nhật `package-lock.json`.
+6. **Mạng được phép chặn nhịp tick** (vòng lặp `await moveProvider()` rồi `sleep`) ⇒ `?jev=force` thành hàng chục phút/ván, game đứng khi mạng lỗi.
+7. **Mặc định bật gọi API mỗi tick** (`?jev=force` là mặc định, hoặc `maxCalls` không giới hạn mặc định) ⇒ chi phí bất ngờ.
+8. **Thay đổi hợp đồng `window.__SNAKE_STATE__`** mà không có lý do + cập nhật README ⇒ đừng vỡ contract đã merge.
+9. **CI thiếu bước** (typecheck server / build server / quét secret / no-network) ⇒ chặn merge.
+10. **`bench planner` không đạt 397/397** ⇒ planner sai, đừng merge.
+11. Thêm dependency mà không cập nhật `package-lock.json`.
 
 `[WARN]` — gắn label `needs-review`, cần chỉnh trước khi merge:
 - Thiếu `?seed=` ⇒ không replay được.
 - Thiếu replay JSON hoặc thiếu test replay.
-- Panel quyết định không hiển thị source/reason/latency.
-- README chưa cập nhật (testid mới, `__SNAKE_AGENT__`, URL params, mã lỗi).
-- `source` không phân biệt được `planner` / `jev` / `jev-veto` / `forced`.
+- Thiếu prefetch/fallback planner khi lỗi mạng.
+- Thiếu trần `maxCalls` hoặc thiếu bộ đếm hiển thị.
+- Panel quyết định không hiển thị source/reason/latency/token.
+- Hướng không thống nhất lowercase ở payload/panel (đặc biệt so sánh `choice` của Jev với `Direction`).
+- README chưa cập nhật (testid mới, `__SNAKE_AGENT__`, URL params, mã lỗi, budget).
 
 `[NIT]`: chữ trong log, comment thừa, tên biến.
 
@@ -459,19 +544,20 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 
 ## 8. Rủi ro & xử lý
 
-| # | Rủi ro | Mức | Xử lý |
+| # | Rủi ro | Mứt | Xử lý |
 |---|---|---|---|
-| 1 | **Rò rỉ API key** (đặt trong browser, commit `.env`, log) | Cao | Key chỉ ở `server/`; browser gọi proxy; `.env` ignore; CI quét secret; không log key; `[BLOCKER]` khi review |
-| 2 | **Tốn tiền API** (gọi mỗi tick) | Cao | Mặc định chỉ gọi khi planner không có nước certified; `?jev=force` chỉ dùng tay; `bench` offline là mặc định |
-| 3 | **Latency cao** làm game giật | Trung bình | Ở chế độ auto, agent giữ nhịp bằng `tickMs` **sau** khi có nước đi; hiển thị latency; timeout 12 s |
-| 4 | **Jev trả `choice` sai/không hợp lệ** | Trung bình | Validate `choice ∈ legal` ⇒ `illegal` → veto → planner; response 502 cho client |
+| 1 | **Rò rỉ API key** (đặt trong browser, commit `.env`, log) | Cao | Key chỉ ở `server/`; browser gọi proxy; `.env` ignore (đã kiểm tra ✔); CI quét secret; không log key; `[BLOCKER]` khi review |
+| 2 | **Tốn tiền API** (gọi mỗi tick) | Cao | Mặc định `?jev=auto`; `force` phải gõ tay; **trần `maxCalls` (mặc định 500)** + 429 ⇒ fallback planner; bộ đếm hiển thị; bench offline là mặc định |
+| 3 | **Latency cao** làm game giật/đứng | Cao | Prefetch 1 quyết định; nhịp tick tách khỏi mạng; **luôn có planner fallback**; timeout 12 s; hiển thị latency |
+| 4 | **Jev trả `choice` sai/không hợp lệ** | Trung bình | Validate `choice ∈ legal` (lowercase) ⇒ `illegal` → veto → planner; response 502 cho client |
 | 5 | **Rắn lệch chu trình** (người chơi đã bấm phím) | Trung bình | `isCycleAligned` phát hiện; fallback heuristic; UI báo "lệch chu trình — đảm bảo 397 không còn" |
 | 6 | **Sửa vị trí khởi tạo ở Phase 1** làm mất đảm bảo 397 | Trung bình | Test neo `isCycleAligned(createGame()) === true` trong T4 (đỏ ngay nếu ai đó sửa) |
 | 7 | **Agent bỏ rơi nước đi** vì FIFO buffer đầy | Trung bình | Agent chờ `queued.length === 0`; test bắt buộc trong `agent.loop.test.ts` |
 | 8 | **Payload > 15 KB** khi rắn dài | Thấp | Rắn dài 397 → body ~400 ô × ~12 B ≈ 5 KB ✔; vẫn có giới hạn 15 KB + mã 413 |
-| 9 | **Node version** (server build) lệch CI | Thấp | `engines` đã khai báo; CI pin Node 22; `tsconfig.server.json` riêng |
+| 9 | **Node version** (build server) lệch CI | Thấp | `engines` đã khai báo; CI pin Node 22; `tsconfig.server.json` riêng; **không** dùng cờ thử nghiệm của Node |
 | 10 | **Bản quyền/lan truyền code từ bản base 12x12** | Trung bình | Phase 2 **tham khảo ý tưởng, viết lại bằng TS**; không copy file JS; ghi rõ trong báo cáo task |
 | 11 | **Server bị lộ ra ngoài** | Thấp | Bind `127.0.0.1`; không có auth ⇒ tuyệt đối không deploy public; ghi cảnh báo trong README |
+| 12 | **Ba bản plan song song** (plan chuẩn + 2 bản review) | Trung bình | `docs/plan/PLAN-phase2-jev.md` là **bản chuẩn duy nhất**; các bản khác chỉ là tham khảo; task T4..T8 lấy theo bản chuẩn |
 
 ---
 
@@ -480,28 +566,25 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 | # | Tiêu chí | Cách kiểm |
 |---|---|---|
 | 1 | **Không bao giờ chết** do nước đi của model | Test: mọi nước Jev đều bị veto khi nguy hiểm ⇒ ván vẫn sống |
-| 2 | `npm run bench -- 100 planner` → **100/100 ván đạt 397 điểm** | CLI |
+| 2 | `tests/bench` assert **100/100 ván đạt 397 điểm**, `apiCalls = 0` | `npm test` |
 | 3 | `npm test` xanh, **không** gọi network ngoài `127.0.0.1` | CI + `noNetwork.ts` |
 | 4 | `npm run build` + `npm run build:server` xanh | CI |
 | 5 | API key **không** xuất hiện trong bất kỳ file tracked nào, không trả về client, không log | `check-secrets` + test 503 |
 | 6 | `?mode=planner` trong browser tự chơi tới khi lấp đầy bàn | kiểm thử tay + `__SNAKE_AGENT__` |
-| 7 | `?mode=jev` với proxy + key thật: chạy được, log đầy đủ source/reason/latency/token | kiểm thử tay |
-| 8 | Replay JSON phát lại cho kết quả giống hệt | `npm run replay` |
-| 9 | `window.__SNAKE_STATE__` **không đổi hành vi** so với Phase 1 | diff + test |
-| 10 | README mô tả đủ: chạy server, `.env`, URL params, testid, `__SNAKE_AGENT__`, mã lỗi | review checklist |
-| 11 | CI có đủ 6 bước §7.2 | review checklist |
+| 7 | `?mode=jev&jev=force` với proxy + key thật: chạy được, đếm đúng số lần gọi, hiển thị source/reason/latency/token | kiểm thử tay |
+| 8 | Lỗi mạng / vượt budget ⇒ game **không đứng**, fallback planner | test |
+| 9 | Replay JSON phát lại cho kết quả giống hệt | `tests/bench/replay.test.ts` |
+| 10 | `window.__SNAKE_STATE__` **không đổi hành vi** so với Phase 1 | diff + test |
+| 11 | README mô tả đủ: chạy server, `.env`, URL params, testid, `__SNAKE_AGENT__`, mã lỗi, budget | review checklist |
+| 12 | CI có đủ 6 bước §7.2 | review checklist |
 
 ---
 
-## 10. Câu hỏi cần owner quyết
+## 10. Câu hỏi còn lại
 
-1. **Chi phí API**: cho phép `?jev=force` (gọi mỗi tick) trong môi trường demo không? Hạn mức call/ngày?
-2. **Dependency**: giữ zero-dependency (gọi API bằng `fetch` thuần) hay dùng `@typesafe-ai/sdk` chính thức? (Khuyến nghị: giữ zero-dependency.)
-3. **Server**: chạy bằng `npm run jev:server` (Node build riêng) hay gắn vào Vite dev server (plugin)? (Khuyến nghị: cả hai — plugin cho dev, script Node cho preview/prod.)
-4. **UI**: có hiển thị panel "Jev đang nghĩ gì" (source, reason, veto, latency, token) không? (Khuyến nghị: có — giá trị giảng dạy lớn.)
-5. **Chế độ `human`**: giữ nguyên mặc định, hay cho phép `?mode=human` là default khi có proxy? (Khuyến nghị: giữ `human` mặc định.)
-6. **E2E**: có chấp nhận job Playwright không bắt buộc trong CI, hay để Phase 3?
-7. **Ngôn ngữ tài liệu**: giữ tiếng Việt cho plan/README như Phase 1?
+1. **E2E Playwright trong CI** — owner "tạm thời chưa quyết" ⇒ hiện để Phase 3; cần nhắc lại khi T8 mở PR.
+2. **Trần `maxCalls` mặc định 500/ván** — đã đặt sẵn; owner có muốn đổi (ví dụ 200) không?
+3. **Số issue GitHub để gắn `Closes #<n>`** — chưa có; owner tạo issue cho Phase 2 hay bỏ qua và mở PR trực tiếp từ plan này?
 
 ---
 
@@ -509,5 +592,21 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 
 - Đọc `docs/plan/PLAN-phase1-snake.md` §0 (ranh giới "sáng tạo mới") — Phase 1 cấm đọc `snake-master-base`; **Phase 2 được phép tham khảo ý tưởng** nhưng phải **viết lại bằng TypeScript cho lưới 20x20**, không copy file JS.
 - Tuân thủ ranh giới lớp của Phase 1: `src/core/**` thuần TS, mọi I/O ở `src/platform/**` và `server/**`.
-- Mỗi task T4..T8 là **một commit** trên `feature/phase2-jev`, kèm báo cáo ngắn: file đã tạo, test đã chạy, kết quả `bench`.
+- Mỗi task T4..T8 là **một commit** trên `feature/phase2-jev`, kèm báo cáo ngắn: file đã tạo, test đã chạy, kết quả bench.
 - PR chỉ mở khi task đó đạt DoD; Guard-Bot review trước khi owner merge.
+- **Không** bật `?jev=force` mặc định ở bất kỳ đâu trong code.
+
+---
+
+## 12. Đối chiếu với các bản plan/review khác trong team
+
+| File | Tác giả | Vai trò | Trạng thái |
+|---|---|---|---|
+| `docs/plan/PLAN-phase2-jev.md` (file này) | Guard-Bot | **BẢN CHUẨN** — task T4..T8, DoD, CI gate, checklist review | PR #3 (`docs/phase2-plan`) |
+| `docs/plan/REVIEW-phase2-jev-lead.md` | Lead-Bot | Review độc lập + prototype kiểm chứng chu trình 200 ván; 4 đề xuất đã **hợp nhất** vào §0, §3.2, §3.5, §3.6, §3.10 | chưa commit |
+| `docs/plan/PLAN-phase2-jev-autoplay.md` | Dev-Bot | Bản plan song song (4 task, tên `src/auto/`, cờ `?auto=`) | chưa commit |
+
+**Điểm khác biệt cần biết** (đã chọn hướng trong bản chuẩn):
+- Tên thư mục: bản chuẩn dùng `src/core/planner/` + `src/core/agent/` (đúng quy ước lớp của Phase 1: **logic thuần TS nằm trong `core`**, I/O ở `platform`); bản Dev-Bot dùng `src/auto/` — nếu triển khai theo hướng đó sẽ phá ranh giới lớp mà `purity.test.ts` của Phase 1 đang bảo vệ.
+- Cờ URL: bản chuẩn dùng `?mode=human|planner|jev` + `?jev=auto|force|safe` + `?maxCalls=`; bản Dev-Bot dùng `?auto=off|master|jev|greedy` — **dùng bản chuẩn** để tránh hai bộ tên cùng tồn tại.
+- Số task: 5 (T4..T8) bản chuẩn vs 4 (T1..T4) bản Dev-Bot — **dùng bản chuẩn**; mapping: T4↔T1, T5↔T1/T3, T6↔T2, T7↔T4, T8↔T4.
