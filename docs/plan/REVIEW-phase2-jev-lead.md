@@ -88,7 +88,15 @@ expect(fetchSpy).not.toHaveBeenCalled();                    // không gọi mạ
 > Khớp §0.4 của plan chuẩn (bản base là 12x12, điểm tối đa 141; repo này là 20x20, điểm tối đa 397).
 
 ### Khi nào mình viết test thật
-Theo §13.3 mình được sở hữu riêng `tests/unit/planner.cycle.anchor.test.ts`. **Mình sẽ không tạo file này trước khi `src/core/planner/` tồn tại** (T4 chưa merge): một test import module chưa có sẽ làm **CI đỏ**, vi phạm luật của owner. ⇒ Khi T4 vào nhánh, mình sẽ viết file anchor này để **kiểm chứng độc lập** N1–N5 (bổ sung cho test của implementer, không thay thế).
+Theo §13.3 mình được sở hữu riêng `tests/unit/planner.cycle.anchor.test.ts`. **Mình sẽ không tạo file này trước khi `src/core/planner/` tồn tại** (T4 chưa merge): một test import module chưa có sẽ làm **CI đỏ**, vi phạm luật của owner.
+
+**Thời điểm copy đã chốt với Guard-Bot (2026-11-28): copy vào repo sau T5**, không phải sau T4 — vì:
+- `src/core/agent/` chỉ tồn tại từ T5 ⇒ ở T4, N5 chỉ quét được `planner/`, phạm vi kiểm thử **không đầy đủ**;
+- T4 đã có bản test chính của implementer (`tests/unit/planner.cycle.test.ts`, N1..N5 gộp trong DoD) để Guard-Bot review ⇒ anchor test không phải điều kiện để merge T4;
+- copy sau T5 ⇒ N5 quét **đủ** `planner/` + `agent/`, và bản anchor còn kiểm được cả lớp agent có hardcode hằng hay không.
+
+Nếu owner muốn có anchor ngay ở T4 thì hoàn toàn được — khi đó phải ghi rõ "agent/ skipped" trong comment PR.
+
 
 ### 2.1 Trạng thái bản draft anchor (đã chạy thật ngoài repo — 2026-11-28)
 
