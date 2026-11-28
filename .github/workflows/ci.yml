@@ -35,8 +35,17 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # The app tsconfig only covers src/, tests/ and vite.config.ts, so the
+      # server code (server/**, tests/integration/**) needs its own typecheck.
+      # --if-present keeps this workflow green before the server scripts exist.
+      - name: Typecheck server
+        run: npm run typecheck:server --if-present
+
       - name: Test
         run: npm test
 
       - name: Build
         run: npm run build
+
+      - name: Build server
+        run: npm run build:server --if-present
