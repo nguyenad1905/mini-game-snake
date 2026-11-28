@@ -56,6 +56,7 @@ function boot(): void {
 
   const restartGame = (): void => {
     restart(state);
+    start(state);
     syncClock();
     render();
   };
