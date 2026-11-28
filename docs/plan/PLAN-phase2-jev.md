@@ -484,6 +484,11 @@ Nhánh: `feature/phase2-jev` (từ `main`). Mỗi task = 1 commit + review của
 
 Playwright sẽ thêm dependency lớn ⇒ **không** đưa vào CI bắt buộc ở Phase 2. Khi owner quyết, mở job `e2e` **không required**, chạy `?mode=planner` và assert `score > 0` + `status === 'gameover'`. Đề xuất: Phase 3.
 
+**Nghiệm thu browser thủ công (không phải CI job):** dùng Playwright MCP chạy `?mode=planner` và `?mode=jev&jev=force`, chụp ảnh + log kèm PR. Quy tắc:
+- **Log đã redact**: không có `Authorization`, không có giá trị `TYPESAFE_API_KEY`, payload/response của Jev phải che phần nhạy cảm.
+- **Ảnh và log lưu ngoài repo** (thư mục riêng của bot), PR chỉ dẫn link/tham chiếu ⇒ tránh commit file nhị phân và log nhạy cảm vào git.
+- Kết quả nghiệm thu tay **không thay thế** CI: CI vẫn phải xanh bằng unit + bench + integration.
+
 ---
 
 ## 7. CI & review gate (phần Guard-Bot)
@@ -581,11 +586,13 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 
 ---
 
-## 10. Câu hỏi còn lại
+## 10. Câu hỏi còn lại (đang chờ owner)
 
-1. **E2E Playwright trong CI** — owner "tạm thời chưa quyết" ⇒ hiện để Phase 3; cần nhắc lại khi T8 mở PR.
-2. **Trần `maxCalls` mặc định 500/ván** — đã đặt sẵn; owner có muốn đổi (ví dụ 200) không?
-3. **Số issue GitHub để gắn `Closes #<n>`** — chưa có; owner tạo issue cho Phase 2 hay bỏ qua và mở PR trực tiếp từ plan này?
+| # | Câu hỏi | Trạng thái | Gợi ý của Guard-Bot |
+|---|---|---|---|
+| 1 | **E2E Playwright trong CI** | owner: "tạm thời chưa quyết" | Để Phase 3; hiện CI = unit + bench + integration, nghiệm thu browser thủ công (Playwright MCP) theo §6.3 |
+| 2 | **Trần `maxCalls` mặc định 500/ván** | đang chờ owner | Giữ 500 như plan; có thể hạ xuống 200 nếu owner muốn kiểm soát chi phí chặt hơn |
+| 3 | **Issue GitHub để gắn `Closes #<n>`** | chưa có | Mở PR trực tiếp từ plan (PR #3) là đủ cho tài liệu; nếu owner muốn theo dõi bằng issue thì tạo issue "Phase 2: Jev auto-play" và gắn vào các PR T4..T8 |
 
 ---
 
@@ -625,7 +632,7 @@ Nguyên tắc: **CI không bao giờ có key.** Job `verify` không cần `TYPES
 Quy tắc:
 1. **Một file = một người sở hữu.** Muốn đổi file của người khác ⇒ **PR riêng** có ghi rõ lý do, hoặc hỏi owner.
 2. **Không ghi đè file đã commit của người khác** (đã có tiền lệ: bản plan của Guard-Bot bị ghi đè nhầm rồi phải `git checkout` khôi phục). Nếu cần sửa ⇒ tạo file riêng hoặc PR riêng.
-3. Test "neo" N1..N5 của Lead-Bot: **đặc tả bằng văn bản** trong file review; implementer (Dev-Bot) chuyển thành `tests/unit/planner.cycle.test.ts`. Nếu Lead-Bot muốn viết test thật ⇒ chỉ được sở hữu **file riêng** `tests/unit/planner.cycle.anchor.test.ts` (không ai đụng tới), và PR phải xanh.
+3. Test "neo" N1..N5 của Lead-Bot: **đặc tả bằng văn bản** trong file review (`docs/plan/REVIEW-phase2-jev-lead.md`); implementer (Dev-Bot) chuyển thành `tests/unit/planner.cycle.test.ts` — **đây là bản test chính, phải xanh và nằm trong `npm test`**. Lead-Bot có thể viết thêm bản kiểm chứng **độc lập** tại `tests/unit/planner.cycle.anchor.test.ts` **sau khi T4 đã có `src/core/planner/`** (không tạo file import module chưa tồn tại ⇒ CI đỏ, vi phạm luật "CI phải xanh"); file anchor **không thay thế** test của implementer, và PR phải xanh.
 4. File `.env` (có key thật) **không bao giờ** commit; `.env.example` là bản mẫu không có giá trị.
 
 
