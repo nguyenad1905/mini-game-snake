@@ -1,16 +1,25 @@
+import { applyDecision, createAgentLoop, shouldRequestJev } from './core/agent/agent';
+import type { AgentDecision, AgentStateView } from './core/agent/types';
 import { applyDirection, createGame, pause, restart, resume, start, step } from './core/engine';
+import { createRng } from './core/random';
 import { createClock } from './platform/clock';
+import { fetchJevDecision } from './platform/jevClient';
+import { parseSeed } from './platform/seed';
 import { createLocalStorageAdapter } from './platform/storage';
-import { parseTickMs } from './platform/urlParams';
-import { exposeTestState } from './testBridge';
+import {
+  parseJevMode,
+  parseMaxCalls,
+  parseMode,
+  parseTickMs,
+} from './platform/urlParams';
+import { buildAgentSnapshot, exposeAgentState, exposeTestState } from './testBridge';
+import { createAgentPanel } from './ui/agentPanel';
 import { bindKeyboard } from './ui/keyboard';
 import { createHud } from './ui/hud';
 import { draw } from './ui/renderer';
 import './ui/styles.css';
 
-/**
- * Composition root: wires the pure core to the DOM and starts the loop.
- */
+/** Wires the pure core to the DOM and starts either the human or auto loop. */
 function boot(): void {
   const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="board"]');
   const ctx = canvas === null ? null : canvas.getContext('2d');
@@ -20,24 +29,80 @@ function boot(): void {
     return;
   }
 
+  const search = location.search;
+  const mode = parseMode(search);
+  const jevMode = parseJevMode(search);
+  const maxCalls = parseMaxCalls(search);
+  const seed = parseSeed(search);
+  const tickMs = parseTickMs(search);
+
   const state = createGame({
-    random: Math.random,
+    random: seed === null ? Math.random : createRng(seed),
     storage: createLocalStorageAdapter(),
   });
+  let loop = createAgentLoop({ mode, jevMode, maxCalls });
+  let readyDecision: AgentDecision | null = null;
+  let inFlight = false;
+  let generation = 0;
+
   const hud = createHud(document);
-  const tickMs = parseTickMs(location.search);
+  const agentPanel = createAgentPanel(document);
+
+  const viewOf = (): AgentStateView => ({
+    snake: state.snake,
+    direction: state.direction,
+    food: state.food,
+    tick: state.tick,
+    score: state.score,
+  });
 
   const render = (): void => {
     draw(ctx, state);
     hud.update(state);
+    agentPanel.update(buildAgentSnapshot(loop));
+  };
+
+  /** Starts one Jev request in the background; the tick loop never awaits it. */
+  const prefetch = (): void => {
+    if (loop.mode !== 'jev' || state.status !== 'playing' || inFlight) return;
+    if (!shouldRequestJev(loop, state)) return;
+
+    loop.stats.jevCalls += 1;
+    inFlight = true;
+    const started = Date.now();
+    const requestGeneration = generation;
+
+    void fetchJevDecision(viewOf())
+      .then((decision) => {
+        if (requestGeneration !== generation) return;
+        readyDecision = decision;
+        loop.stats.totalLatencyMs += Math.max(0, Date.now() - started);
+      })
+      .catch(() => {
+        if (requestGeneration !== generation) return;
+        loop.stats.errors += 1;
+        readyDecision = null;
+      })
+      .finally(() => {
+        inFlight = false;
+      });
   };
 
   const clock = createClock({
     tickMs,
     onTick: () => {
+      if (loop.mode !== 'human') {
+        const candidate = readyDecision;
+        readyDecision = null;
+        applyDecision(state, loop, candidate);
+      }
       step(state);
-      if (state.status === 'gameover') clock.stop();
+      if (state.status === 'gameover') {
+        clock.stop();
+        loop.running = false;
+      }
       render();
+      prefetch();
     },
   });
 
@@ -50,36 +115,51 @@ function boot(): void {
     if (state.status === 'start') start(state);
     else if (state.status === 'playing') pause(state);
     else if (state.status === 'paused') resume(state);
+    loop.running = state.status === 'playing';
     syncClock();
     render();
   };
 
   const restartGame = (): void => {
+    generation += 1;
+    readyDecision = null;
+    loop = createAgentLoop({ mode, jevMode, maxCalls });
     restart(state);
     start(state);
+    loop.running = true;
     syncClock();
     render();
+    prefetch();
   };
 
   hud.onStart(() => {
     start(state);
+    loop.running = true;
     syncClock();
     render();
+    prefetch();
   });
   hud.onPause(togglePause);
   hud.onRestart(restartGame);
 
   bindKeyboard({
     onDirection: (direction) => {
-      applyDirection(state, direction);
+      if (loop.mode === 'human') applyDirection(state, direction);
     },
     onTogglePause: togglePause,
     onRestart: restartGame,
   });
 
   exposeTestState(() => state);
+  exposeAgentState(() => loop);
 
+  if (loop.mode !== 'human') {
+    start(state);
+    loop.running = true;
+  }
+  syncClock();
   render();
+  prefetch();
 }
 
 boot();

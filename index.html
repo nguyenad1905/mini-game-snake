@@ -35,6 +35,26 @@
         <button type="button" data-testid="restart-btn">Restart</button>
       </div>
 
+      <section class="agent-panel" aria-label="Agent decision panel">
+        <div class="agent-panel__row">
+          <span class="stat__label">Mode</span>
+          <span class="stat__value" data-testid="agent-mode">human</span>
+        </div>
+        <div class="agent-panel__row">
+          <span class="stat__label">Decision</span>
+          <span class="stat__value" data-testid="agent-decision">-</span>
+        </div>
+        <div class="agent-panel__row">
+          <span class="stat__label">Reason</span>
+          <span class="stat__value" data-testid="agent-reason">-</span>
+        </div>
+        <div class="agent-panel__row">
+          <span class="stat__label">Latency</span>
+          <span class="stat__value" data-testid="agent-latency">0 ms</span>
+        </div>
+        <p class="agent-panel__detail" data-testid="agent-detail">No decision yet</p>
+      </section>
+
       <p class="hint">Arrow keys or WASD to move &middot; Space to pause or resume &middot; R to restart</p>
     </main>
 
