@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ServerConfig } from './config.ts';
-import { JevProxy } from './jevProxy.ts';
+import { DEFAULT_SESSION, JevProxy } from './jevProxy.ts';
 import { BodyTooLargeError, readBody, sendJson } from './httpUtils.ts';
 
 export type ApiHandler = (
@@ -9,12 +9,13 @@ export type ApiHandler = (
   next?: () => void,
 ) => Promise<void>;
 
-/** One id per game, supplied by the browser; never read from the body. */
+/** Plan §3.6: a valid per-game id only; missing or malformed headers share one budget. */
+const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
 function sessionOf(req: IncomingMessage): string {
   const header = req.headers['x-snake-session'];
   const fromHeader = typeof header === 'string' ? header.trim() : '';
-  if (fromHeader !== '') return fromHeader;
-  return `${req.socket.remoteAddress ?? 'unknown'}:${req.socket.remotePort ?? 0}`;
+  return SESSION_ID_PATTERN.test(fromHeader) ? fromHeader : DEFAULT_SESSION;
 }
 
 /** Shared `/api` implementation for the Vite plugin and the Node server. */
@@ -36,8 +37,7 @@ export function createApiHandler(
         url: req.url ?? '/',
         contentType: typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : null,
         bodyText,
-        // The client sends one id per game; the socket pair is only a
-        // fallback for callers that do not send the additive header.
+        // One valid id per game; garbage headers may not mint a fresh budget.
         sessionId: sessionOf(req),
         clientIp: req.socket.remoteAddress ?? 'unknown',
       });

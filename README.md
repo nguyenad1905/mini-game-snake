@@ -228,6 +228,8 @@ Panel chỉ gắn nhãn `(veto)` khi `source === 'jev-veto'`. `stats.errors` g�
 
 Chế độ `jev` gọi `/api/jev/move` (cùng origin, key chỉ ở server — T6). Khi chưa có proxy hoặc proxy lỗi, agent tự fallback planner, game không đứng.
 
+Trần chi phí gồm 2 lớp: `X-Snake-Session` (mỗi ván) và trần tổng theo IP (`JEV_MAX_CALLS_PER_IP`, idle `JEV_IP_IDLE_RESET_MS`). Đây là **lớp bảo vệ chi phí, không phải chống đối khách**: đổi IP (ví dụ mạng di động) có thể bị `429` ⇒ agent fallback planner, game vẫn chạy.
+
 Ví dụ:
 
 ```bash

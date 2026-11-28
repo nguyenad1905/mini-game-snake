@@ -20,7 +20,7 @@ export interface ProxyRequest {
   readonly clientIp?: string;
 }
 
-const DEFAULT_SESSION = 'default';
+export const DEFAULT_SESSION = 'default';
 const DEFAULT_IP = 'unknown';
 
 /** Aggregate budget for one client IP, across all of its session ids. */

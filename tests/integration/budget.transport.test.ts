@@ -174,9 +174,9 @@ describe('G-W1 v1 transport budget (through createApiHandler)', () => {
       // Every id is new, so none of them may reset the IP bucket.
       expect(
         await statuses(api.port, [
-          { tick: 0, sessionId: 'first' },
-          { tick: 0, sessionId: 'second' },
-          { tick: 0, sessionId: 'third' },
+          { tick: 0, sessionId: 'first-game' },
+          { tick: 0, sessionId: 'second-game' },
+          { tick: 0, sessionId: 'third-game' },
         ]),
       ).toEqual([200, 429, 429]);
     } finally {
@@ -203,7 +203,7 @@ describe('G-W1 v1 transport budget (through createApiHandler)', () => {
     }
   });
 
-  it('falls back to the socket id when the header is absent', async () => {
+  it('shares DEFAULT_SESSION across missing/malformed headers on any connection', async () => {
     const jev = await startJevStub();
     const api = await startApi(config(jev.url, { maxCalls: 1, maxCallsPerIp: 10 }));
     const keepAlive = new Agent({ keepAlive: true });
@@ -214,8 +214,12 @@ describe('G-W1 v1 transport budget (through createApiHandler)', () => {
           { tick: 46, agent: keepAlive },
         ]),
       ).toEqual([200, 429]);
-      // A different socket is a different fallback session.
-      expect(await send(api.port, { tick: 45 })).toBe(200);
+      // Neither a new connection nor a garbage header may mint a fresh budget.
+      expect(await send(api.port, { tick: 45 })).toBe(429);
+      expect(await send(api.port, { tick: 45, sessionId: 'bad id!' })).toBe(429);
+      expect(await send(api.port, { tick: 45, sessionId: 'a' })).toBe(429);
+      // A well-formed id still gets its own per-game budget.
+      expect(await send(api.port, { tick: 45, sessionId: 'valid-game' })).toBe(200);
     } finally {
       keepAlive.destroy();
       api.server.close();
