@@ -173,7 +173,7 @@ export class JevProxy {
 
     // A fresh game starts at tick 0; the per-game budget resets with it.
     if (state.tick === 0) this.calls = 0;
-    if (false && this.config.maxCalls > 0 && this.calls >= this.config.maxCalls) {
+    if (this.config.maxCalls > 0 && this.calls >= this.config.maxCalls) {
       return failure(429, 'budget-exceeded');
     }
 
