@@ -23,6 +23,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Fails fast when a real-looking secret is committed. The script only
+      # prints file + line + rule, never the value (plan §6.3 log redaction).
+      - name: Secret gate
+        run: node scripts/check-secrets.mjs
+
       - name: Setup Node 22
         uses: actions/setup-node@v4
         with:
