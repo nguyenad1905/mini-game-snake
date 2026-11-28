@@ -2,9 +2,26 @@
 
 - **Repo:** `D:\Code\Tutorial\mini-game-snake` (remote `github.com/nguyenad1905/mini-game-snake`, branch `main`, commit gốc `73660bb first commit`)
 - **Hiện trạng:** repo gần như trống — chỉ có `README.md` rỗng. Mọi file dưới đây là file MỚI, không có rủi ro xung đột với code cũ.
-- **Base tham chiếu Phase 2:** `E:\Games\snake-master-base` (bản JS vanilla 12x12 đã có Jev API, replay JSON, benchmark offline). Phase 1 KHÔNG port base; giữ lưới 20x20 theo yêu cầu.
+- **QUAN TRỌNG — sáng tạo mới 100%:** Phase 1 là dự án MỚI viết từ đầu. KHÔNG sao chép, KHÔNG port, KHÔNG tham chiếu code từ `E:\Games\snake-master-base` (bản JS vanilla 12x12 kèm Jev API / replay JSON / benchmark offline). Thư mục đó nằm ngoài phạm vi repo này và chỉ là "Phase 2 sẽ có thể tham khảo" — không phải nguồn đầu vào của Phase 1. Mọi dòng code Phase 1 do worker viết mới trong repo này. Xem §0.
 - **Toolchain:** Node v26.2.0, npm 11.13.0, registry OK. Vite 8.4.0, Vitest 5.1.2 khả dụng. TypeScript: pin `^5.9.x` (TS 7.0.2 quá mới, tránh rủi ro toolchain — cân nhắc pin TS 5.9 ngay từ T1).
 - **Trạng thái Plan:** ĐÃ ĐƯỢC DUYỆT (owner duyệt kèm 4 chỉnh sửa bắt buộc, đã cập nhật trong bản này).
+
+---
+
+## 0. Ranh giới "sáng tạo mới" — điều worker TUYỆT ĐỐI không làm
+
+Nguồn đầu vào duy nhất của Phase 1 là **tài liệu yêu cầu của owner** (bài viết trong chat này) và bản Plan này. Không tồn tại mã nguồn cũ nào được tái sử dụng.
+
+Cấm tuyệt đối trong mọi task:
+
+1. **Không đọc, không sao chép, không port** bất kỳ dòng code nào từ `E:\Games\snake-master-base` (hoặc `D:\Quang Anh\Downloads\snake-master-base (1)`, `E:\Games\snake-master-base`). Nếu worker cần "tham khảo", nó sẽ **dừng và báo lại**, không tự ý đọc.
+2. **Không dùng cấu trúc/naming của base**: base dùng `src/engine.js` gộp tất cả trong 1 file, `public/app.js` vanilla JS, `server.js` + `node:http`, `W=H=12`, chu trình Hamiltonian, `certifyMove`, replay JSON, `scripts/benchmark.js`. Phase 1 dùng kiến trúc **TypeScript + Vite + module tách lớp**, lưới **20x20**, **không** server backend, **không** Hamiltonian, **không** replay/benchmark script.
+3. **Không thêm dependency** ngoài: `vite`, `vitest`, `typescript` (+ `@types/node` nếu thật sự cần). Không game engine, không UI framework, không jsdom/happy-dom, không playwright.
+4. **Không implement sẵn tính năng Phase 2**: không gọi Jev API, không planner, không proxy `/api/jev/move`, không replay JSON, không benchmark CLI. Phase 1 chỉ chuẩn bị *hợp đồng* (testid + `__SNAKE_STATE__` + `?tickMs`) cho Phase 2.
+5. **Không copy `data-testid`/tên biến của base** (`play`, `once`, `reset`, `mode`, `best`, `ticks`, `length`…). Phase 1 dùng đúng bộ testid owner đã chỉ định: `start-btn`, `pause-btn`, `restart-btn`, `score`, `high-score`, `game-status`.
+6. Nếu worker gặp điểm chưa rõ trong yêu cầu: **chọn cách tối giản nhất theo đúng tinh thần YAGNI**, ghi rõ lựa chọn trong báo cáo, và tiếp tục — không dừng cả ván trừ khi lệch yêu cầu cốt lõi.
+
+**Bằng chứng tạo mới (bắt buộc báo kèm kết quả T3):** worker T3 liệt kê file đã tạo + xác nhận không đọc/sao chép từ các đường dẫn bị cấm ở mục 1.
 
 ---
 
@@ -166,9 +183,9 @@ Mỗi task = 1 commit trên branch `feature/phase1-snake` (nhánh từ `main`). 
 
 | # | Task | File sở hữu | Tiêu chí hoàn thành (Definition of Done) |
 |---|---|---|---|
-| **T1** | Scaffold toolchain + **toàn bộ `src/core/**`** + unit test cho core & urlParams | `package.json`, `package-lock.json`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`, `.gitignore`, `src/core/{types,constants,random,food,engine,input,score}.ts`, `src/platform/urlParams.ts`, `tests/unit/{engine,food,input,score,urlParams}.test.ts` | `npm install` sạch (lockfile commit); `npm test` **100% pass**; `npx tsc --noEmit` pass; `src/core` không import DOM (kiểm bằng grep trong review); các test case §2.3 đã có |
-| **T2** | Toàn bộ `src/platform/**` (trừ urlParams đã ở T1) + `src/ui/**` + `src/testBridge.ts` + `src/main.ts` + `index.html` | `src/platform/{storage,clock}.ts`, `src/ui/{colors,renderer,hud,keyboard}.ts`, `src/ui/styles.css`, `src/testBridge.ts`, `src/main.ts`, `index.html` | `npm run build` ra `dist/` không lỗi; `npm test` vẫn xanh; có đủ **6** `data-testid`; `pause-btn` hiện ở `playing` **và** `paused` với nhãn Pause/Resume; `window.__SNAKE_STATE__` là getter + snapshot deep-clone đã freeze; `?tickMs=250` đổi được nhịp; `Space` toggle pause, `R` restart, Arrow/WASD điều khiển |
-| **T3** | `tests/unit/purity.test.ts` + `README.md` + kiểm tra tổng thể + mở PR về `main` | `tests/unit/purity.test.ts`, `README.md` | `npm test` **100% pass**; `npm run build` pass; `npm run typecheck` pass; `npm run dev` khởi động được và bốn cục hiển thị đúng; README mô tả: cài/chạy/test, tất cả `data-testid`, schema `__SNAKE_STATE__`, quy tắc `?tickMs` — đủ để harness Phase 2 (Jev auto-test) viết test; PR mở về `main` kèm mô tả tiêu chí nghiệm thu |
+| **T1** | Scaffold toolchain + **toàn bộ `src/core/**`** + unit test cho core & urlParams | `package.json`, `package-lock.json`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`, `.gitignore`, `src/core/{types,constants,random,food,engine,input,score}.ts`, `src/platform/urlParams.ts`, `tests/unit/{engine,food,input,score,urlParams}.test.ts` | `npm install` sạch (lockfile commit); `npm test` **100% pass**; `npx tsc --noEmit` pass; `src/core` không import DOM (kiểm bằng grep trong review); các test case §2.3 đã có; **tuân thủ §0 (không đọc/sao chép dự án cũ)** |
+| **T2** | Toàn bộ `src/platform/**` (trừ urlParams đã ở T1) + `src/ui/**` + `src/testBridge.ts` + `src/main.ts` + `index.html` | `src/platform/{storage,clock}.ts`, `src/ui/{colors,renderer,hud,keyboard}.ts`, `src/ui/styles.css`, `src/testBridge.ts`, `src/main.ts`, `index.html` | `npm run build` ra `dist/` không lỗi; `npm test` vẫn xanh; có đủ **6** `data-testid`; `pause-btn` hiện ở `playing` **và** `paused` với nhãn Pause/Resume; `window.__SNAKE_STATE__` là getter + snapshot deep-clone đã freeze; `?tickMs=250` đổi được nhịp; `Space` toggle pause, `R` restart, Arrow/WASD điều khiển; **tuân thủ §0** |
+| **T3** | `tests/unit/purity.test.ts` + `README.md` + kiểm tra tổng thể + mở PR về `main` | `tests/unit/purity.test.ts`, `README.md` | `npm test` **100% pass**; `npm run build` pass; `npm run typecheck` pass; `npm run dev` khởi động được và bốn cục hiển thị đúng; README mô tả: cài/chạy/test, tất cả `data-testid`, schema `__SNAKE_STATE__`, quy tắc `?tickMs` — đủ để harness Phase 2 (Jev auto-test) viết test; PR mở về `main` kèm mô tả tiêu chí nghiệm thu; **báo cáo checklist §0: liệt kê file đã tạo + xác nhận không đọc/sao chép từ các đường dẫn bị cấm** |
 
 Thứ tự thực thi: **T1 → (merge/commit) → T2 → (commit) → T3 → PR**. Không dùng worktree song song; làm tuần tự trên cùng branch để tránh conflict `types.ts`.
 
@@ -180,7 +197,7 @@ Thứ tự thực thi: **T1 → (merge/commit) → T2 → (commit) → T3 → PR
 2. **TypeScript 7.0.2 quá mới** — pin `typescript@^5.9.x` từ T1, commit `package-lock.json`.
 3. **`localStorage` bị chặn** (file://, private mode) — `platform/storage.ts` fallback in-memory, game không crash.
 4. **Tách lớp lệch khi làm nhanh** — chặn bằng `purity.test.ts`.
-5. **Base 12x12 khác engine Phase 1** — ghi chú để Phase 2 biết không thể tái dùng trực tiếp.
+5. **Lan truyền code từ dự án cũ** — repo này ban đầu trống nên không có rủi ro merge, nhưng worker có thể "tự ý lấy cảm hứng" từ `E:\Games\snake-master-base`. Chặn bằng §0 (cấm đọc/sao chép) + checklist file trong báo cáo T3.
 6. **Harness ghi đè `__SNAKE_STATE__`** — getter + deep-clone + freeze ⇒ không thể mutate state sống từ bên ngoài.
 7. **`pause-btn` phải hiện ở cả `paused`** — nếu chỉ hiện ở `playing` thì sau khi pause người dùng không click được Resume → bẫy UI. Đã sửa theo owner.
 
@@ -188,7 +205,7 @@ Thứ tự thực thi: **T1 → (merge/commit) → T2 → (commit) → T3 → PR
 
 ## 6. Ngoài phạm vi Phase 1
 
-- Gọi Jev API thật, planner Hamiltonian, replay JSON, benchmark offline, server proxy → Phase 2 (lấy pattern từ `E:\Games\snake-master-base`).
+- Gọi Jev API thật, planner, replay JSON, benchmark offline, server proxy → Phase 2 (thiết kế mới theo hợp đồng §7; Phase 2 có thể tự tham khảo ý tưởng từ các dự án cũ, nhưng Phase 1 thì không).
 - Playwright/e2e browser test → chưa thêm dependency.
 - `?seed=` cho replay determinism → có thể thêm ở Phase 2 nếu harness cần.
 
