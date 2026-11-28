@@ -214,6 +214,18 @@ npm run build     # tsc --noEmit && vite build -> dist/
 
 Nguyên tắc quan trọng: **Jev là proposer, planner là certifier**. Nhịp tick luôn do clock giữ (`tickMs`); một quyết định Jev được prefetch trong nền, nếu về trễ/không hợp lệ thì bỏ và dùng planner. Agent chỉ gửi nước đi khi hàng đợi input đang rỗng, nên không bao giờ đảo 180°. `window.__SNAKE_STATE__` **giữ nguyên 100%** so với Phase 1.
 
+Ngữ nghĩa của `source`/`reason` (đã chốt trong plan §3.4):
+
+| Trường hợp | `source` | `reason` |
+|---|---|---|
+| Planner tự hành động, còn trên chu trình | `planner` | `certified` |
+| Planner tự hành động, đã lệch chu trình | `planner` | `safe-heuristic` |
+| Đề xuất Jev khớp nước certified | `jev` | `certified` |
+| Đề xuất Jev an toàn khi lệch chu trình | `jev` | `safe-heuristic` |
+| Đề xuất Jev bị từ chối | `jev-veto` | `breaks-cycle` / `illegal` / `unsafe-heuristic` |
+
+Panel chỉ gắn nhãn `(veto)` khi `source === 'jev-veto'`. `stats.errors` gộp **lỗi mạng/proxy** và **quyết định prefetch đến muộn bị bỏ** — cả hai đều chỉ có nghĩa là agent đã quay về planner, không phải lỗi luật chơi.
+
 Chế độ `jev` gọi `/api/jev/move` (cùng origin, key chỉ ở server — T6). Khi chưa có proxy hoặc proxy lỗi, agent tự fallback planner, game không đứng.
 
 Ví dụ:

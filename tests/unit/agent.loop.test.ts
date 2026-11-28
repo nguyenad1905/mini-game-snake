@@ -7,7 +7,9 @@ import {
   shouldRequestJev,
 } from '../../src/core/agent/agent';
 import type { AgentDecision, AgentLoop } from '../../src/core/agent/types';
+import { GRID_H, GRID_W, START_LENGTH } from '../../src/core/constants';
 import { createGame, start, step } from '../../src/core/engine';
+import { createRng } from '../../src/core/random';
 import { buildAgentSnapshot, exposeAgentState, exposeTestState } from '../../src/testBridge';
 import type { SnakeStateSnapshot } from '../../src/testBridge';
 
@@ -33,8 +35,28 @@ describe('agent loop', () => {
     expect(state.tick).toBe(5);
     expect(state.status).toBe('playing');
     expect(loop.lastDecision?.source).toBe('planner');
+    expect(loop.lastDecision?.reason).toBe('certified');
     expect(loop.stats.ticks).toBe(5);
   });
+
+  it(
+    'plays full offline games through the agent loop up to 397 points',
+    () => {
+      for (const seed of [42]) {
+        const state = createGame({ random: createRng(seed) });
+        start(state);
+        const loop = createAgentLoop({ mode: 'planner', jevMode: 'auto', maxCalls: 500 });
+        while (state.status === 'playing' && state.tick < GRID_W * GRID_H * 500) {
+          applyDecision(state, loop, null);
+          step(state);
+        }
+        expect(state.score, `seed ${seed} score`).toBe(GRID_W * GRID_H - START_LENGTH);
+        expect(state.deathReason, `seed ${seed} death`).toBe('filled');
+        expect(loop.stats.ticks).toBe(state.tick);
+      }
+    },
+    60_000,
+  );
 
   it('never queues a move while the FIFO buffer is not empty', () => {
     const state = createGame();

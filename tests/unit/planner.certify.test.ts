@@ -42,6 +42,17 @@ describe('planner certifier', () => {
     });
   });
 
+  it('reports certified when the planner acts on the cycle without a proposal', () => {
+    const decision = certifyDecision(createGame(), null);
+    expect(decision).toMatchObject({
+      action: 'right',
+      accepted: false,
+      reason: 'certified',
+      source: 'planner',
+      certified: 'right',
+    });
+  });
+
   it('vetoes a legal proposal that breaks the cycle', () => {
     const decision = certifyDecision(createGame(), 'up');
     expect(decision).toMatchObject({
@@ -143,8 +154,13 @@ describe('planner certifier', () => {
     expect(decision.legal).toContain(decision.action);
   });
 
-  it('uses the planner when no proposal is supplied', () => {
+  it('uses the safe-heuristic planner move when off-cycle and no proposal is supplied', () => {
     const decision = certifyDecision(trapState(), null);
-    expect(decision).toMatchObject({ action: 'down', source: 'planner', accepted: false });
+    expect(decision).toMatchObject({
+      action: 'down',
+      source: 'planner',
+      reason: 'safe-heuristic',
+      accepted: false,
+    });
   });
 });

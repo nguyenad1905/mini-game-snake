@@ -78,8 +78,10 @@ export function certifyDecision(source: SnakeSource, proposed: Direction | null)
         metrics: moveMetrics(view, certified),
       };
     }
+    // With no proposal this is the planner's own certified move, not an
+    // illegal request from a model.
     const reason: DecisionReason =
-      proposed !== null && legal.includes(proposed) ? 'breaks-cycle' : 'illegal';
+      proposed === null ? 'certified' : legal.includes(proposed) ? 'breaks-cycle' : 'illegal';
     return {
       action: certified,
       proposed,
