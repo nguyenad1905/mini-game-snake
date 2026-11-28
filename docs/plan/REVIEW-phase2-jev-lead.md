@@ -128,6 +128,41 @@ Bản draft nằm **ngoài repo** tại `C:\Users\Quang Anh\.orca\bots\lead-bot-
 > **Nguyên tắc khi copy**: giữ nguyên **assert**; chỉ đổi *adapter* (tên hàm / chữ ký) nếu Dev-Bot khác tên so với §3.1 của plan. Anchor test tồn tại để **bắt sai lệch**, không để hòa giải sai lệch. Sai lệch thật ⇒ báo Guard-Bot để mở PR riêng sửa `planner.cycle.test.ts` của implementer.
 
 
+### 2.2 Bản anchor đã copy vào repo (sau T5 — 2026-11-29)
+
+Đúng thời điểm đã chốt ở §13 quy tắc 3 của plan chuẩn: copy **sau T5**, nên `src/core/agent/**` tồn tại và phần quét N5 chạy đủ phạm vi `planner/` + `agent/`.
+
+Bản copy đặt ở `tests/unit/planner.cycle.anchor.test.ts` (PR riêng, nhánh `chore/anchor-test`, không đụng nhánh `feature/phase2-jev` của implementer để tránh non-fast-forward).
+
+**Adapter: KHÔNG cần** — tên hàm và chữ ký khớp §3.1 (`isCycleAligned(state)`, `certifiedCycleMove(state)` nhận `SnakeSource`/`GameState`; `buildCycle(width, height)` có default `GRID_W/GRID_H`). Assert giữ **nguyên vẹn** so với bản đã kiểm chứng ngoài repo.
+
+Chạy trên nhánh `chore/anchor-test` (base = `main` sau khi merge T5, commit `c498b92`):
+
+| Hạng mục | Kết quả |
+|---|---|
+| `npm run typecheck` | sạch |
+| `npm test` | **13 file / 133 test xanh** (12 file / 115 test của implementer + 18 anchor) |
+| `npm run build` | OK |
+| Anchor riêng | **18/18 xanh**, 2,48 s |
+
+**Mutation check (10 ca) — chạy lại trên implementation thật trong repo:**
+
+| # | Mutation | Kết quả mong đợi | Kết quả thật |
+|---|---|---|---|
+| M1 | bỏ ô `(0,1)` khỏi đường về của chu trình | đỏ | **5 fail** (N1, N2, N4 × 3 seed) |
+| M2 | `certifiedCycleMove` trả sai hướng | đỏ | **4 fail** (N3, N4 × 3 seed) |
+| M3 | file mới hardcode `141` / `12` | đỏ | **1 fail** (N5 đúng file đó) |
+| M4 | file mới `BOARD_SIZE = 20` | đỏ (luật iv) | **1 fail** (N5) |
+| M5 | file mới so sánh `x >= 20` | đỏ (luật iv) | **1 fail** (N5) |
+| M6 | file mới dùng `GRID_W` mà không import constants | đỏ | **1 fail** (N5) |
+| M7 | file mới `W = 20` | đỏ (luật iv) | **1 fail** (N5) |
+| M8 | `141` **chỉ nằm trong comment** | xanh (không báo động giả) | **xanh** ✔ |
+| M9 | `12`/`20` ngoài ngữ cảnh board (`RETRY_DELAY_SECONDS = 12`, `TIMEOUT_SECONDS = 20`, `HASH = 12`) | xanh | **xanh** ✔ |
+| M10 | file mới trong `src/core/agent/` hardcode `141` | đỏ | **1 fail** (N5) ⇒ chứng minh `agent/` **có** được quét |
+
+Hoàn nguyên ⇒ 18/18 xanh. Kết luận: anchor test **không vacuous** — bắt được cả lỗi thật (M1–M7, M10) lẫn không báo động giả (M8, M9).
+
+
 ---
 
 ## 3. Rủi ro còn lại mình sẽ theo dõi khi review
