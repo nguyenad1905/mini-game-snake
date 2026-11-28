@@ -90,6 +90,28 @@ expect(fetchSpy).not.toHaveBeenCalled();                    // không gọi mạ
 ### Khi nào mình viết test thật
 Theo §13.3 mình được sở hữu riêng `tests/unit/planner.cycle.anchor.test.ts`. **Mình sẽ không tạo file này trước khi `src/core/planner/` tồn tại** (T4 chưa merge): một test import module chưa có sẽ làm **CI đỏ**, vi phạm luật của owner. ⇒ Khi T4 vào nhánh, mình sẽ viết file anchor này để **kiểm chứng độc lập** N1–N5 (bổ sung cho test của implementer, không thay thế).
 
+### 2.1 Trạng thái bản draft anchor (đã chạy thật ngoài repo — 2026-11-28)
+
+Bản draft nằm **ngoài repo** tại `C:\Users\Quang Anh\.orca\bots\lead-bot-plan-ieu-phoi\drafts\planner.cycle.anchor.test.ts` (cố ý, để CI không đỏ trước khi T4 có module). Mình đã **chạy thật** nó ngoài repo (scratch `%TEMP%\opencode\anchor-check`: copy `src/core` của Phase 1 + stub `src/core/planner/cycle.ts` + stub `src/core/agent/types.ts` + `node_modules` junction tới repo, chạy Vitest):
+
+| Kết quả | Số liệu |
+|---|---|
+| Test | **10/10 xanh**, tổng **1,08 s** (3 seed × ván ~39.700 tick + quét N5 trên `planner/` và `agent/`) |
+| Mutation check | Cố tình bỏ ô `(0,1)` của đường về trong chu trình ⇒ **5 test FAIL** (N1, N2, N4 × 3 seed) ⇒ test bắt được lỗi thật, không "vacuous" |
+
+**Bốn điểm Guard-Bot yêu cầu (bắt buộc) — đã áp dụng trong bản copy vào repo:**
+- **A1** không có `expect()` nào trong vòng lặp nóng: chỉ đếm `missingCertifiedMove` + `offCycleSteps`, assert **một lần** sau loop.
+- **B3** không assert `applyDirection(...) === true` (hàm trả `false` khi giữ nguyên hướng); assert **đúng nghĩa**: sau `step`, đầu rắn phải nằm đúng ô kế tiếp trên chu trình (`offCycleSteps === 0`).
+- **B4** quét cả `src/core/planner/**` **và** `src/core/agent/**`; yêu cầu "phải import `src/core/constants.ts`" **chỉ áp dụng** cho file thật sự dùng `GRID_W`/`GRID_H`/`START_LENGTH` (tránh đỏ sai).
+- **B5** literal `141` (kể cả dạng `score: 141`) bị bắt khi xuất hiện độc lập trong executable code (đã strip comment + string literal); số `12` chỉ bị flag trong ngữ cảnh board (`W/H/width/height/size/board = 12`, `12,12`) vì `12` hợp lệ ở chỗ khác (ví dụ timeout 12 s).
+
+**Hai lỗi thật do lộ ra khi chạy (đã sửa trong bản copy):**
+1. Import phải theo convention của repo: từ `tests/unit/` là **`../../src/core/...`** (không phải `../src/core/...`).
+2. Khi quét "file có import `constants` không", phải soi **raw source**: module specifier là *string literal* nên bị bỏ khi strip ⇒ kiểm trên code đã strip sẽ đỏ sai mọi file.
+
+> Lưu ý khi copy: nếu `src/core/agent/` chưa tồn tại (mới xong T4, agent đến T5) thì phần quét `agent/` tự bỏ qua — không được để thành lỗi đỏ.
+
+
 ---
 
 ## 3. Rủi ro còn lại mình sẽ theo dõi khi review
