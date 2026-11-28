@@ -158,6 +158,36 @@ body {
   border-color: var(--danger);
 }
 
+.agent-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.agent-panel__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.agent-panel__row .stat__value {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.agent-panel__detail {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
 .hint {
   margin: 0;
   text-align: center;

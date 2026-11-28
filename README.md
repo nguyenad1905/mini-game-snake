@@ -78,6 +78,18 @@ Ghi rõ:
 - `score` và `high-score` chứa số nguyên ở dạng text.
 - Ngoài 6 testid trên, thẻ `<canvas>` còn mang `data-testid="board"` (dùng để tìm canvas trong `src/main.ts`; không phải testid HUD).
 
+Phase 2 bổ sung **4 testid** cho panel quyết định (vẫn giữ nguyên 6 testid HUD ở trên):
+
+| testid | Ý nghĩa |
+|---|---|
+| `agent-mode` | Chế độ hiện tại: `human` / `planner` / `jev` |
+| `agent-decision` | Hướng sẽ thực thi (`up`/`down`/`left`/`right`) hoặc `-` |
+| `agent-reason` | Nguồn + lý do, ví dụ `jev / safe-heuristic (veto)` |
+| `agent-latency` | Độ trễ quyết định gần nhất, đơn vị ms |
+| `agent-detail` | Legal actions, đề xuất, metrics, token, số lần gọi/trần, số veto/lỗi |
+
+Panel luôn hiện trong DOM; ở chế độ `human` các giá trị là `-` / `0 ms`.
+
 ## 5. Test hook trong JS — `window.__SNAKE_STATE__`
 
 `window.__SNAKE_STATE__` là một **getter chỉ-đọc**. Mỗi lần đọc, getter trả về một **snapshot deep-clone + đóng băng (deep-frozen)** của state hiện tại:
@@ -183,3 +195,33 @@ npm run build     # tsc --noEmit && vite build -> dist/
 - Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 6 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs`.
 - Phase 2 sẽ bổ sung phần **gọi model** (tích hợp Jev API), planner, replay JSON và benchmark CLI — những phần này **không** nằm trong Phase 1.
 - Harness nên điều khiển ván bằng `data-testid` + phím bàn phím (Arrow/WASD/Space/R) và đọc trạng thái qua `window.__SNAKE_STATE__`; không được sửa trực tiếp state sống (snapshot đã đóng băng).
+
+### 11.1 Phần đã có ở Phase 2 (T4 + T5)
+
+- **T4 — planner/certifier thuần TS:** `src/core/planner/**`. Chu trình Hamiltonian 20x20 khép kín; `createGame()` mặc định đã nằm trên chu trình và nước certified là `right`; khi bám chu trình, mọi seed đều đạt **397 điểm** (`400 - 3`).
+- **T5 — agent loop + chế độ tự chơi:** `src/core/agent/**` (thuần TS), `src/platform/jevClient.ts`, `window.__SNAKE_AGENT__`.
+
+| Tham số URL | Giá trị | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| `?mode=` | `human` / `planner` / `jev` | `human` | Chế độ chơi; hai chế độ sau tự bật ván |
+| `?jev=` | `auto` / `force` / `safe` | `auto` | `auto` chỉ hỏi Jev khi lệch chu trình (mặc định, không tốn phí); `force` hỏi mỗi tick; `safe` hỏi định kỳ nhưng vẫn giữ chu trình |
+| `?maxCalls=` | số nguyên ≥ 0 | `500` | Trần số lần gọi Jev mỗi ván; `0` = không giới hạn |
+| `?seed=` | uint32 | ngẫu nhiên | Nguồn ngẫu nhiên tất định (`createRng`) |
+| `?tickMs=` | 20..5000 | `150` | Giữ nguyên từ Phase 1 |
+
+`window.__SNAKE_AGENT__` là getter chỉ-đọc, trả snapshot **deep-frozen**:
+`{ mode, running, lastDecision: { action, proposed, accepted, reason, source, certified, legal, metrics, latencyMs, confidence, usage, stateTick }, stats: { ticks, jevCalls, vetoes, budgetExhausted, totalLatencyMs, errors } }`.
+
+Nguyên tắc quan trọng: **Jev là proposer, planner là certifier**. Nhịp tick luôn do clock giữ (`tickMs`); một quyết định Jev được prefetch trong nền, nếu về trễ/không hợp lệ thì bỏ và dùng planner. Agent chỉ gửi nước đi khi hàng đợi input đang rỗng, nên không bao giờ đảo 180°. `window.__SNAKE_STATE__` **giữ nguyên 100%** so với Phase 1.
+
+Chế độ `jev` gọi `/api/jev/move` (cùng origin, key chỉ ở server — T6). Khi chưa có proxy hoặc proxy lỗi, agent tự fallback planner, game không đứng.
+
+Ví dụ:
+
+```bash
+# tự chơi offline bằng planner, chạy nhanh để quan sát
+http://localhost:5173/?mode=planner&seed=42&tickMs=20
+
+# demo Jev mỗi tick (cần proxy + key), có panel quyết định
+http://localhost:5173/?mode=jev&jev=force&maxCalls=500&tickMs=1000
+```

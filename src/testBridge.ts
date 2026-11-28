@@ -1,5 +1,6 @@
 import { GRID_H, GRID_W } from './core/constants';
 import type { Cell, DeathReason, Direction, GameState, GameStatus } from './core/types';
+import type { AgentDecision, AgentLoop, AgentStats } from './core/agent/types';
 
 /** Read-only snapshot of the game state exposed to the test harness. */
 export interface SnakeStateSnapshot {
@@ -14,10 +15,32 @@ export interface SnakeStateSnapshot {
   readonly food: Cell | null;
 }
 
+export interface AgentSnapshot {
+  readonly mode: AgentLoop['mode'];
+  readonly running: boolean;
+  readonly lastDecision: {
+    readonly action: Direction | null;
+    readonly proposed: Direction | null;
+    readonly accepted: boolean;
+    readonly reason: AgentDecision['reason'];
+    readonly source: AgentDecision['source'];
+    readonly certified: Direction | null;
+    readonly legal: readonly Direction[];
+    readonly metrics: AgentDecision['metrics'];
+    readonly latencyMs: number;
+    readonly confidence: number | null;
+    readonly usage: AgentDecision['usage'];
+    readonly stateTick: number;
+  } | null;
+  readonly stats: Readonly<AgentStats>;
+}
+
 declare global {
   interface Window {
     /** Test hook: latest frozen snapshot of the game state. */
     __SNAKE_STATE__?: SnakeStateSnapshot;
+    /** Test hook: latest frozen snapshot of the auto-player. */
+    __SNAKE_AGENT__?: AgentSnapshot;
   }
 }
 
@@ -51,6 +74,36 @@ function buildSnapshot(state: GameState): SnakeStateSnapshot {
   });
 }
 
+/** Copies one decision into a deeply frozen snapshot value. */
+function cloneDecision(decision: AgentDecision): AgentSnapshot['lastDecision'] {
+  const metrics = decision.metrics;
+  const usage = decision.usage;
+  return Object.freeze({
+    action: decision.action,
+    proposed: decision.proposed,
+    accepted: decision.accepted,
+    reason: decision.reason,
+    source: decision.source,
+    certified: decision.certified,
+    legal: Object.freeze([...decision.legal]),
+    metrics: metrics === null ? null : Object.freeze({ ...metrics }),
+    latencyMs: decision.latencyMs,
+    confidence: decision.confidence,
+    usage: usage === null ? null : Object.freeze({ ...usage }),
+    stateTick: decision.stateTick,
+  });
+}
+
+/** Builds a deep-frozen snapshot of the agent loop for the harness. */
+export function buildAgentSnapshot(loop: AgentLoop): AgentSnapshot {
+  return Object.freeze({
+    mode: loop.mode,
+    running: loop.running,
+    lastDecision: loop.lastDecision === null ? null : cloneDecision(loop.lastDecision),
+    stats: Object.freeze({ ...loop.stats }),
+  });
+}
+
 /**
  * Exposes window.__SNAKE_STATE__ as a getter.
  *
@@ -63,5 +116,14 @@ export function exposeTestState(getState: () => GameState): void {
     configurable: true,
     enumerable: true,
     get: () => buildSnapshot(getState()),
+  });
+}
+
+/** Exposes window.__SNAKE_AGENT__ as a read-only, deep-frozen getter. */
+export function exposeAgentState(getLoop: () => AgentLoop): void {
+  Object.defineProperty(window, '__SNAKE_AGENT__', {
+    configurable: true,
+    enumerable: true,
+    get: () => buildAgentSnapshot(getLoop()),
   });
 }
