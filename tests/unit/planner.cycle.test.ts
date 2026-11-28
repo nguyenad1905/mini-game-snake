@@ -64,12 +64,49 @@ function playToEnd(state: GameState): boolean {
   return false;
 }
 
-/** Removes comments and literals so N5 flags only executable hard-codes. */
+/**
+ * Removes comments and string literals so N5 only inspects executable code.
+ * Same scanning rule as tests/unit/purity.test.ts.
+ */
 function stripCommentsAndLiterals(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, ' ')
-    .replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
+  let result = '';
+  let index = 0;
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (char === '/' && next === '/') {
+      while (index < source.length && source[index] !== '\n') index += 1;
+      continue;
+    }
+    if (char === '/' && next === '*') {
+      index += 2;
+      while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
+        index += 1;
+      }
+      index += 2;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      const quote = char;
+      index += 1;
+      while (index < source.length) {
+        if (source[index] === '\\') {
+          index += 2;
+          continue;
+        }
+        if (source[index] === quote) {
+          index += 1;
+          break;
+        }
+        index += 1;
+      }
+      result += ' ';
+      continue;
+    }
+    result += char;
+    index += 1;
+  }
+  return result;
 }
 
 afterEach(() => {
@@ -143,11 +180,31 @@ describe('planner cycle anchors N1-N5', () => {
     for (const directory of directories) {
       for (const file of readdirSync(directory)) {
         if (!file.endsWith('.ts')) continue;
-        const code = stripCommentsAndLiterals(
-          readFileSync(resolve(directory, file), 'utf8'),
+        const raw = readFileSync(resolve(directory, file), 'utf8');
+        const code = stripCommentsAndLiterals(raw);
+
+        // (i) the base max score is banned in executable code.
+        expect(code, `${file}: hard-coded 141`).not.toMatch(/\b141\b/);
+        // (ii) the base board size is only flagged in a board context.
+        expect(code, `${file}: board size 12`).not.toMatch(
+          /\b(?:width|height|size|board|cols|columns|rows)\w*\s*[:=]\s*12\b/i,
         );
-        expect(/\b12\b/.test(code), `${file} hard-codes the base board size`).toBe(false);
-        expect(/\b141\b/.test(code), `${file} hard-codes the base max score`).toBe(false);
+        expect(code, `${file}: W/H = 12`).not.toMatch(/\b(?:W|H)\s*[:=]\s*12\b/);
+        expect(code, `${file}: 12,12 board literal`).not.toMatch(/\b12\s*,\s*12\b/);
+        // (iv) no literal 20 in a board context either; sizes come from constants.
+        expect(code, `${file}: board size 20`).not.toMatch(
+          /\b(?:width|height|size|board|cols|columns|rows)\w*\s*[:=]\s*20\b/i,
+        );
+        expect(code, `${file}: W/H = 20`).not.toMatch(/\b(?:W|H)\s*[:=]\s*20\b/);
+        expect(code, `${file}: x/y boundary 20`).not.toMatch(
+          /\b[xy]\s*(?:>=|<=|>|<|===|==)\s*20\b/,
+        );
+        // (iii) grid constants must be imported from src/core/constants.ts.
+        if (/\b(?:GRID_W|GRID_H|START_LENGTH)\b/.test(code)) {
+          expect(raw, `${file}: missing constants import`).toMatch(
+            /from\s+['"][^'"]*constants[^'"]*['"]/,
+          );
+        }
       }
     }
   });

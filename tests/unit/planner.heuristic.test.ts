@@ -28,6 +28,9 @@ describe('planner heuristic ranking', () => {
     expect(compareMetrics(metrics({ foodOk: true }), metrics({ foodOk: false }))).toBeGreaterThan(0);
     expect(compareMetrics(metrics({ space: 90 }), metrics({ space: 80 }))).toBeGreaterThan(0);
     expect(compareMetrics(metrics({ dist: 2 }), metrics({ dist: 5 }))).toBeGreaterThan(0);
+    expect(
+      compareMetrics(metrics({ foodOk: true, space: 10 }), metrics({ foodOk: false, space: 200 })),
+    ).toBeGreaterThan(0);
     expect(compareMetrics(metrics(), metrics())).toBe(0);
   });
 

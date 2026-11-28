@@ -118,6 +118,31 @@ describe('planner certifier', () => {
     expect(decision.legal).not.toContain('left');
   });
 
+  it('vetoes a legal proposal when the food is unreachable', () => {
+    const state = makeState(
+      [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 14, y: 15 },
+        { x: 16, y: 15 },
+        { x: 15, y: 14 },
+        { x: 15, y: 16 },
+        { x: 15, y: 17 },
+        { x: 16, y: 17 },
+      ],
+      'right',
+      { x: 15, y: 15 },
+    );
+    expect(moveMetrics(state, 'up')?.tailOk).toBe(true);
+    expect(moveMetrics(state, 'up')?.foodOk).toBe(false);
+    const decision = certifyDecision(state, 'up');
+    expect(decision.accepted).toBe(false);
+    expect(decision.reason).toBe('unsafe-heuristic');
+    expect(decision.source).toBe('jev-veto');
+    expect(decision.action).not.toBe('up');
+    expect(decision.legal).toContain(decision.action);
+  });
+
   it('uses the planner when no proposal is supplied', () => {
     const decision = certifyDecision(trapState(), null);
     expect(decision).toMatchObject({ action: 'down', source: 'planner', accepted: false });
