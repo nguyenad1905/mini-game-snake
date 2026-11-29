@@ -192,7 +192,7 @@ npm run build     # tsc --noEmit && vite build -> dist/
 
 ## 11. Ghi chú cho Phase 2
 
-- Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 6 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs`.
+- Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 7 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs` (5 testid mới của panel Jev ở §11.2).
 - Phase 2 sẽ bổ sung phần **gọi model** (tích hợp Jev API), planner, replay JSON và benchmark CLI — những phần này **không** nằm trong Phase 1.
 - Harness nên điều khiển ván bằng `data-testid` + phím bàn phím (Arrow/WASD/Space/R) và đọc trạng thái qua `window.__SNAKE_STATE__`; không được sửa trực tiếp state sống (snapshot đã đóng băng).
 
@@ -239,3 +239,56 @@ http://localhost:5173/?mode=planner&seed=42&tickMs=20
 # demo Jev mỗi tick (cần proxy + key), có panel quyết định
 http://localhost:5173/?mode=jev&jev=force&maxCalls=500&tickMs=1000
 ```
+
+### 11.2 Panel quyết định (T5)
+
+Ngoài 7 testid của Phase 1 (`board`, `start-btn`, `pause-btn`, `restart-btn`, `score`, `high-score`, `game-status`), panel Jev dùng 5 testid mới:
+
+| Testid | Nội dung |
+|---|---|
+| `agent-mode` | Chế độ hiện tại: `human` / `planner` / `jev` |
+| `agent-decision` | Nước đi cuối (`lastDecision.action`) hoặc `-` |
+| `agent-reason` | `source / reason`, kèm `(veto)` khi `source === 'jev-veto'` hoặc `(accepted)` |
+| `agent-latency` | Độ trễ quyết định gần nhất, đơn vị ms |
+| `agent-detail` | `legal`, `proposed`, metrics an toàn, token, `calls/vetoes/budget/errors` |
+
+Tất cả chỉ đọc từ snapshot; panel **không** ghi vào state sống. `window.__SNAKE_AGENT__` là getter trả snapshot deep-frozen (xem §11.1); `window.__SNAKE_STATE__` giữ nguyên 100% từ Phase 1.
+
+### 11.3 Proxy Jev — chạy và mã lỗi (T6)
+
+**Dev:** `npm run dev` — Vite plugin (`server/vitePlugin.ts`) mount `/api/*` trên cùng origin, không CORS, không cần key để chạy chế độ `planner`.
+
+**Prod/preview:** tạo `.env` (không commit) với `TYPESAFE_API_KEY=...`, rồi:
+
+```bash
+npm run build && npm run build:server
+npm run start:server      # bind 127.0.0.1:3000, serve dist/ + /api/*
+```
+
+Server chỉ bind `127.0.0.1` và **không có auth** — tuyệt đối không deploy public. Key chỉ nằm ở server, không log, không trả về client. `/api/status` trả `{ jevConfigured, model, maxCalls }`.
+
+| HTTP | `error.code` | Ý nghĩa |
+|---|---|---|
+| 400 | `invalid-json` / `invalid-request` / `invalid-state` | Payload sai định dạng hoặc state không nhất quán |
+| 404 / 405 | `not-found` / `method-not-allowed` | Sai route hoặc sai method |
+| 413 | `payload-too-large` | Body vượt 15 KB |
+| 415 | `unsupported-media-type` | Content-Type không phải `application/json` |
+| 422 | `no-legal-move` | Rắn không còn nước đi hợp lệ |
+| 429 | `budget-exceeded` | Vượt trần ngân sách (xem §11.4) |
+| 502 | `jev-unavailable` / `jev-request-failed` / `jev-invalid-json` / `jev-invalid-choice` | Lỗi gọi Jev hoặc response không dùng được |
+| 503 | `jev-not-configured` | Thiếu `TYPESAFE_API_KEY` |
+| 504 | `jev-timeout` | Jev quá `JEV_TIMEOUT_MS` (mặc định 12000 ms) |
+
+Agent fallback về planner cho mọi lỗi trên ⇒ game không đứng; `stats.errors` tăng.
+
+### 11.4 Ngân sách 2 lớp (T6, chốt phương án C)
+
+- **Lớp 1 — theo ván:** client gửi header `X-Snake-Session` (id hợp lệ `[A-Za-z0-9_-]{8,64}`, sinh 1 lần khi bắt đầu ván/reload/bấm `R`). Trần `JEV_MAX_CALLS` = `?maxCalls=` (mặc định **500**; `0` = không giới hạn). Header thiếu/sai ⇒ dùng chung `DEFAULT_SESSION`, **không** cấp budget mới.
+- **Lớp 2 — theo IP:** `JEV_MAX_CALLS_PER_IP_PER_MINUTE` (mặc định `maxCalls * 2`) trong **cửa sổ cố định 60 giây**; `windowStart` không bị request (kể cả 429) đẩy trượt, và không reset theo `state.tick`. Tên cũ `JEV_MAX_CALLS_PER_IP` vẫn được đọc làm fallback.
+- Cả hai trả cùng shape `429 budget-exceeded`. Khi server trả 429, `fetchJevDecision` throw ⇒ `src/main.ts` tăng `stats.errors` và agent fallback planner; riêng `budgetExhausted = 1` chỉ được đặt khi **client** chạm trần `?maxCalls=` (`shouldRequestJev`), không phải khi nhận 429 từ proxy. Đây là lớp bảo vệ chi phí, không phải chống đối khách: đổi IP hoặc gọi quá ngưỡng trong cùng cửa sổ có thể bị 429 ⇒ fallback planner, game vẫn chạy.
+
+### 11.5 Benchmark & replay (T7) và nghiệm thu cuối (T8)
+
+- `npm test` chạy cả `tests/bench/`: **100/100 ván đạt 397 điểm, `apiCalls = 0`** (không gọi Jev), replay JSON phát lại khớp từng trường; assert đặt sau vòng lặp nóng.
+- CI (`main`) gồm: quét secret → typecheck app → typecheck server → test (có no-network guard) → build app → build server. Job CI **không** cần key; khi thiếu key, server trả 503 và test assert đúng 503.
+- **Nghiệm thu với key thật (cần owner):** chạy server prod như §11.3, mở `?mode=jev&jev=force&maxCalls=500`, kiểm tra panel hiện đúng số `calls`, `vetoes`, `budget`, và log đã redact (không in key), đồng thời browser không chạm `api.typesafe.ai`. Dev-Bot không tự chạy bước này vì không có key.
