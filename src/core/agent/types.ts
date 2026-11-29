@@ -1,9 +1,10 @@
 import type { Cell, Direction } from '../types';
-import type { DecisionReason, DecisionSource } from '../planner/certify';
-import type { MoveMetrics } from '../planner/heuristic';
 
-export type AgentMode = 'human' | 'planner' | 'jev';
-export type JevMode = 'auto' | 'force' | 'safe';
+export type AgentMode = 'human' | 'jev';
+
+/** The proxy returns Jev's choice verbatim; no certifier sits in between. */
+export type DecisionReason = 'direct';
+export type DecisionSource = 'jev';
 
 export interface TokenUsage {
   readonly input_tokens: number;
@@ -21,14 +22,11 @@ export interface AgentStateView {
 
 /** One decision, including how it was reached and when it was computed. */
 export interface AgentDecision {
-  readonly action: Direction | null;
-  readonly proposed: Direction | null;
-  readonly accepted: boolean;
+  readonly action: Direction;
+  readonly proposed: Direction;
+  readonly accepted: true;
   readonly reason: DecisionReason;
   readonly source: DecisionSource;
-  readonly certified: Direction | null;
-  readonly legal: readonly Direction[];
-  readonly metrics: MoveMetrics | null;
   readonly latencyMs: number;
   readonly confidence: number | null;
   readonly usage: TokenUsage | null;
@@ -38,15 +36,13 @@ export interface AgentDecision {
 export interface AgentStats {
   ticks: number;
   jevCalls: number;
-  vetoes: number;
+  errors: number;
   budgetExhausted: number;
   totalLatencyMs: number;
-  errors: number;
 }
 
 export interface AgentLoop {
   mode: AgentMode;
-  jevMode: JevMode;
   maxCalls: number;
   running: boolean;
   pending: AgentDecision | null;
@@ -56,6 +52,5 @@ export interface AgentLoop {
 
 export interface AgentLoopOptions {
   readonly mode: AgentMode;
-  readonly jevMode: JevMode;
   readonly maxCalls: number;
 }

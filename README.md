@@ -82,11 +82,11 @@ Phase 2 bổ sung **4 testid** cho panel quyết định (vẫn giữ nguyên 6 
 
 | testid | Ý nghĩa |
 |---|---|
-| `agent-mode` | Chế độ hiện tại: `human` / `planner` / `jev` |
+| `agent-mode` | Chế độ hiện tại: `human` / `jev` |
 | `agent-decision` | Hướng sẽ thực thi (`up`/`down`/`left`/`right`) hoặc `-` |
-| `agent-reason` | Nguồn + lý do, ví dụ `jev / safe-heuristic (veto)` |
+| `agent-reason` | Nguồn + lý do, ví dụ `jev / direct (accepted)` |
 | `agent-latency` | Độ trễ quyết định gần nhất, đơn vị ms |
-| `agent-detail` | Legal actions, đề xuất, metrics, token, số lần gọi/trần, số veto/lỗi |
+| `agent-detail` | Đề xuất, token, số lần gọi/trần, số lỗi |
 
 Panel luôn hiện trong DOM; ở chế độ `human` các giá trị là `-` / `0 ms`.
 
@@ -192,52 +192,43 @@ npm run build     # tsc --noEmit && vite build -> dist/
 
 ## 11. Ghi chú cho Phase 2
 
-- Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 7 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs` (5 testid mới của panel Jev ở §11.2).
-- Phase 2 sẽ bổ sung phần **gọi model** (tích hợp Jev API), planner, replay JSON và benchmark CLI — những phần này **không** nằm trong Phase 1.
-- Harness nên điều khiển ván bằng `data-testid` + phím bàn phím (Arrow/WASD/Space/R) và đọc trạng thái qua `window.__SNAKE_STATE__`; không được sửa trực tiếp state sống (snapshot đã đóng băng).
+- Phase 1 dựng sẵn **hợp đồng** để harness quan sát ván: 7 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và `?tickMs` (5 testid mới của panel Jev ở §11.2).
+- Phase 2 chỉ giữ **2 chế độ**: `human` (bàn phím) và `jev` (Jev chọn hướng). **Không còn planner/certifier**, không replay JSON, không benchmark offline.
+- Harness điều khiển ván bằng `data-testid` + phím bàn phím (Arrow/WASD/Space/R) và đọc trạng thái qua `window.__SNAKE_STATE__`; không sửa state sống.
 
-### 11.1 Phần đã có ở Phase 2 (T4 + T5)
-
-- **T4 — planner/certifier thuần TS:** `src/core/planner/**`. Chu trình Hamiltonian 20x20 khép kín; `createGame()` mặc định đã nằm trên chu trình và nước certified là `right`; khi bám chu trình, mọi seed đều đạt **397 điểm** (`400 - 3`).
-- **T5 — agent loop + chế độ tự chơi:** `src/core/agent/**` (thuần TS), `src/platform/jevClient.ts`, `window.__SNAKE_AGENT__`.
+### 11.1 Chế độ & tham số URL
 
 | Tham số URL | Giá trị | Mặc định | Ý nghĩa |
 |---|---|---|---|
-| `?mode=` | `human` / `planner` / `jev` | `human` | Chế độ chơi; hai chế độ sau tự bật ván |
-| `?jev=` | `auto` / `force` / `safe` | `auto` | `auto` chỉ hỏi Jev khi lệch chu trình (mặc định, không tốn phí); `force` hỏi mỗi tick; `safe` hỏi định kỳ nhưng vẫn giữ chu trình |
-| `?maxCalls=` | số nguyên ≥ 0 | `500` | Trần số lần gọi Jev mỗi ván; `0` = không giới hạn |
+| `?mode=` | `human` / `jev` | `human` | Chế độ chơi; `jev` tự bật ván và gọi proxy mỗi tick |
+| `?maxCalls=` | số nguyên ≥ 0 | `500` | Trần gọi Jev mỗi ván; `0` = không giới hạn |
 | `?seed=` | uint32 | ngẫu nhiên | Nguồn ngẫu nhiên tất định (`createRng`) |
-| `?tickMs=` | 20..5000 | `150` | Giữ nguyên từ Phase 1 |
+| `?tickMs=` | 20..5000 | `150` | Nhịp tick, giữ nguyên từ Phase 1 |
 
 `window.__SNAKE_AGENT__` là getter chỉ-đọc, trả snapshot **deep-frozen**:
-`{ mode, running, lastDecision: { action, proposed, accepted, reason, source, certified, legal, metrics, latencyMs, confidence, usage, stateTick }, stats: { ticks, jevCalls, vetoes, budgetExhausted, totalLatencyMs, errors } }`.
+`{ mode, running, lastDecision: { action, proposed, accepted, reason, source, latencyMs, confidence, usage, stateTick } | null, stats: { ticks, jevCalls, errors, budgetExhausted, totalLatencyMs } }`.
 
-Nguyên tắc quan trọng: **Jev là proposer, planner là certifier**. Nhịp tick luôn do clock giữ (`tickMs`); một quyết định Jev được prefetch trong nền, nếu về trễ/không hợp lệ thì bỏ và dùng planner. Agent chỉ gửi nước đi khi hàng đợi input đang rỗng, nên không bao giờ đảo 180°. `window.__SNAKE_STATE__` **giữ nguyên 100%** so với Phase 1.
+Nguyên tắc quan trọng: **Jev quyết định, không có certifier**. Proxy trả nguyên `choice` của Jev dưới dạng `source='jev'`, `reason='direct'`, `accepted=true`. Nhịp tick luôn do clock giữ (`tickMs`), quyết định được prefetch trong nền.
 
-Ngữ nghĩa của `source`/`reason` (đã chốt trong plan §3.4):
+| Trường hợp | Hành vi |
+|---|---|
+| Quyết định đúng tick, không đảo 180° | Thi hành hướng Jev, `lastDecision = { jev / direct }` |
+| Quyết định trễ (tick cũ) hoặc đảo 180° | Bỏ quyết định, `stats.errors += 1`, rắn **đi thẳng** theo hướng hiện tại |
+| Lỗi mạng / 429 / hết `?maxCalls=` | Không có quyết định, rắn **đi thẳng**; `budgetExhausted = 1` chỉ khi chạm trần client |
+| Jev chọn vào tường hoặc vào thân | Vẫn thi hành — rắn chết tự nhiên theo luật engine |
 
-| Trường hợp | `source` | `reason` |
-|---|---|---|
-| Planner tự hành động, còn trên chu trình | `planner` | `certified` |
-| Planner tự hành động, đã lệch chu trình | `planner` | `safe-heuristic` |
-| Đề xuất Jev khớp nước certified | `jev` | `certified` |
-| Đề xuất Jev an toàn khi lệch chu trình | `jev` | `safe-heuristic` |
-| Đề xuất Jev bị từ chối | `jev-veto` | `breaks-cycle` / `illegal` / `unsafe-heuristic` |
+`window.__SNAKE_STATE__` giữ nguyên 100% so với Phase 1. Không có nhãn `(veto)` trên panel.
 
-Panel chỉ gắn nhãn `(veto)` khi `source === 'jev-veto'`. `stats.errors` gộp **lỗi mạng/proxy** và **quyết định prefetch đến muộn bị bỏ** — cả hai đều chỉ có nghĩa là agent đã quay về planner, không phải lỗi luật chơi.
-
-Chế độ `jev` gọi `/api/jev/move` (cùng origin, key chỉ ở server — T6). Khi chưa có proxy hoặc proxy lỗi, agent tự fallback planner, game không đứng.
-
-Trần chi phí gồm 2 lớp: `X-Snake-Session` (mỗi ván) và trần tổng theo IP (`JEV_MAX_CALLS_PER_IP_PER_MINUTE`, cửa sổ cố định 60 giây). Đây là **lớp bảo vệ chi phí, không phải chống đối khách**: đổi IP (ví dụ mạng di động) hoặc chơi quá nhanh trong cùng cửa sổ có thể bị `429` ⇒ agent fallback planner, game vẫn chạy.
+Trần chi phí gồm 2 lớp: `X-Snake-Session` (mỗi ván) và trần tổng theo IP (`JEV_MAX_CALLS_PER_IP_PER_MINUTE`, cửa sổ cố định 60 giây). Đây là **lớp bảo vệ chi phí, không phải chống đối khách**: đổi IP hoặc gọi quá ngưỡng có thể bị `429` ⇒ rắn đi thẳng, game vẫn tiếp tục.
 
 Ví dụ:
 
 ```bash
-# tự chơi offline bằng planner, chạy nhanh để quan sát
-http://localhost:5173/?mode=planner&seed=42&tickMs=20
+# chơi tay
+http://localhost:5173/?mode=human
 
-# demo Jev mỗi tick (cần proxy + key), có panel quyết định
-http://localhost:5173/?mode=jev&jev=force&maxCalls=500&tickMs=1000
+# Jev chọn hướng mỗi tick (cần proxy + key), có panel quyết định
+http://localhost:5173/?mode=jev&maxCalls=500&tickMs=1000
 ```
 
 ### 11.2 Panel quyết định (T5)
@@ -246,17 +237,17 @@ Ngoài 7 testid của Phase 1 (`board`, `start-btn`, `pause-btn`, `restart-btn`,
 
 | Testid | Nội dung |
 |---|---|
-| `agent-mode` | Chế độ hiện tại: `human` / `planner` / `jev` |
-| `agent-decision` | Nước đi cuối (`lastDecision.action`) hoặc `-` |
-| `agent-reason` | `source / reason`, kèm `(veto)` khi `source === 'jev-veto'` hoặc `(accepted)` |
+| `agent-mode` | Chế độ hiện tại: `human` / `jev` |
+| `agent-decision` | Hướng cuối (`lastDecision.action`) hoặc `-` |
+| `agent-reason` | `jev / direct (accepted)` hoặc `-` khi không có quyết định |
 | `agent-latency` | Độ trễ quyết định gần nhất, đơn vị ms |
-| `agent-detail` | `legal`, `proposed`, metrics an toàn, token, `calls/vetoes/budget/errors` |
+| `agent-detail` | `proposed`, token, `calls/budget/errors` |
 
 Tất cả chỉ đọc từ snapshot; panel **không** ghi vào state sống. `window.__SNAKE_AGENT__` là getter trả snapshot deep-frozen (xem §11.1); `window.__SNAKE_STATE__` giữ nguyên 100% từ Phase 1.
 
 ### 11.3 Proxy Jev — chạy và mã lỗi (T6)
 
-**Dev:** `npm run dev` — Vite plugin (`server/vitePlugin.ts`) mount `/api/*` trên cùng origin, không CORS, không cần key để chạy chế độ `planner`.
+**Dev:** `npm run dev` — Vite plugin (`server/vitePlugin.ts`) mount `/api/*` trên cùng origin, không CORS; chế độ `human` chạy không cần key.
 
 **Prod/preview:** tạo `.env` (không commit) với `TYPESAFE_API_KEY=...`, rồi:
 
@@ -279,16 +270,16 @@ Server chỉ bind `127.0.0.1` và **không có auth** — tuyệt đối không 
 | 503 | `jev-not-configured` | Thiếu `TYPESAFE_API_KEY` |
 | 504 | `jev-timeout` | Jev quá `JEV_TIMEOUT_MS` (mặc định 12000 ms) |
 
-Agent fallback về planner cho mọi lỗi trên ⇒ game không đứng; `stats.errors` tăng.
+Với mọi lỗi trên, không có quyết định mới ⇒ rắn đi thẳng theo hướng hiện tại; `stats.errors` tăng. Game chỉ kết thúc khi rắn đâm tường hoặc vào thân theo luật engine.
 
 ### 11.4 Ngân sách 2 lớp (T6, chốt phương án C)
 
-- **Lớp 1 — theo ván:** client gửi header `X-Snake-Session` (id hợp lệ `[A-Za-z0-9_-]{8,64}`, sinh 1 lần khi bắt đầu ván/reload/bấm `R`). Trần `JEV_MAX_CALLS` = `?maxCalls=` (mặc định **500**; `0` = không giới hạn). Header thiếu/sai ⇒ dùng chung `DEFAULT_SESSION`, **không** cấp budget mới.
+- **Lớp 1 — theo ván:** client gửi header `X-Snake-Session` (id hợp lệ `[A-Za-z0-9_-]{8,64}`, sinh 1 lần khi bắt đầu ván/reload/bấm `R`). Trần server `JEV_MAX_CALLS` (mặc định **500**) và trần client `?maxCalls=` (mặc định **500**; `0` = không giới hạn). Header thiếu/sai ⇒ dùng chung `DEFAULT_SESSION`, **không** cấp budget mới.
 - **Lớp 2 — theo IP:** `JEV_MAX_CALLS_PER_IP_PER_MINUTE` (mặc định `maxCalls * 2`) trong **cửa sổ cố định 60 giây**; `windowStart` không bị request (kể cả 429) đẩy trượt, và không reset theo `state.tick`. Tên cũ `JEV_MAX_CALLS_PER_IP` vẫn được đọc làm fallback.
-- Cả hai trả cùng shape `429 budget-exceeded`. Khi server trả 429, `fetchJevDecision` throw ⇒ `src/main.ts` tăng `stats.errors` và agent fallback planner; riêng `budgetExhausted = 1` chỉ được đặt khi **client** chạm trần `?maxCalls=` (`shouldRequestJev`), không phải khi nhận 429 từ proxy. Đây là lớp bảo vệ chi phí, không phải chống đối khách: đổi IP hoặc gọi quá ngưỡng trong cùng cửa sổ có thể bị 429 ⇒ fallback planner, game vẫn chạy.
+- Cả hai trả cùng shape `429 budget-exceeded`. Khi server trả 429, `fetchJevDecision` throw ⇒ `src/main.ts` tăng `stats.errors`, rắn đi thẳng; riêng `budgetExhausted = 1` chỉ được đặt khi **client** chạm trần `?maxCalls=` (`shouldRequestJev`), không phải khi nhận 429 từ proxy. Đây là lớp bảo vệ chi phí, không phải chống đối khách: đổi IP hoặc gọi quá ngưỡng trong cùng cửa sổ có thể bị 429 ⇒ rắn đi thẳng, game vẫn chạy.
 
-### 11.5 Benchmark & replay (T7) và nghiệm thu cuối (T8)
+### 11.5 Nghiệm thu cuối
 
-- `npm test` chạy cả `tests/bench/`: **100/100 ván đạt 397 điểm, `apiCalls = 0`** (không gọi Jev), replay JSON phát lại khớp từng trường; assert đặt sau vòng lặp nóng.
 - CI (`main`) gồm: quét secret → typecheck app → typecheck server → test (có no-network guard) → build app → build server. Job CI **không** cần key; khi thiếu key, server trả 503 và test assert đúng 503.
-- **Nghiệm thu với key thật (cần owner):** chạy server prod như §11.3, mở `?mode=jev&jev=force&maxCalls=500`, kiểm tra panel hiện đúng số `calls`, `vetoes`, `budget`, và log đã redact (không in key), đồng thời browser không chạm `api.typesafe.ai`. Dev-Bot không tự chạy bước này vì không có key.
+- Không còn benchmark/replay offline — 100% quyết định trong chế độ `jev` đều đi qua proxy (trừ khi lỗi/đáo hạn thì rắn đi thẳng).
+- **Nghiệm thu với key thật (cần owner):** chạy server prod như §11.3, mở `?mode=jev&maxCalls=500`, kiểm tra panel hiện `jev / direct`, số `calls`, `budget`, `errors` đúng, log đã redact (không in key), và browser không chạm `api.typesafe.ai`. Thử cho Jev chọn vào tường để xác nhận rắn chết thật (không cứu). Dev-Bot không tự chạy bước này vì không có key.

@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe('jevClient', () => {
-  it('sends the per-game session header on every move request', async () => {
+  it('sends the per-game session header and reads a direct decision', async () => {
     const seen: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal(
       'fetch',
@@ -27,15 +27,14 @@ describe('jevClient', () => {
         seen.push({ url, init });
         return new Response(
           JSON.stringify({
-            action: 'right',
-            proposed: 'right',
+            action: 'up',
+            proposed: 'up',
             accepted: true,
-            reason: 'certified',
+            reason: 'direct',
             source: 'jev',
-            certified: 'right',
-            legal: ['right', 'down'],
-            metrics: { tailOk: true, foodOk: true, space: 100, dist: 0 },
-            latencyMs: 1,
+            latencyMs: 12,
+            confidence: 0.7,
+            usage: { input_tokens: 10, output_tokens: 2 },
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
@@ -43,11 +42,28 @@ describe('jevClient', () => {
     );
 
     const decision = await fetchJevDecision(view, 'session-123');
-    expect(decision.action).toBe('right');
+    expect(decision).toMatchObject({
+      action: 'up',
+      proposed: 'up',
+      accepted: true,
+      reason: 'direct',
+      source: 'jev',
+      latencyMs: 12,
+      stateTick: 45,
+    });
     expect(seen).toHaveLength(1);
     expect(seen[0]?.url).toBe(JEV_MOVE_PATH);
     const headers = new Headers(seen[0]?.init.headers);
     expect(headers.get(JEV_SESSION_HEADER)).toBe('session-123');
     expect(headers.get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ state: view });
+  });
+
+  it('throws on a non-OK proxy response so the caller can count an error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 429 })),
+    );
+    await expect(fetchJevDecision(view, 'session-123')).rejects.toThrow(/429/);
   });
 });

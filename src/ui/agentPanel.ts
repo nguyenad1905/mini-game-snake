@@ -23,12 +23,7 @@ export function createAgentPanel(root: Document | HTMLElement): AgentPanel {
       const decision = snapshot.lastDecision;
       if (decisionEl) decisionEl.textContent = decision?.action ?? '-';
       if (reasonEl) {
-        if (decision === null) {
-          reasonEl.textContent = '-';
-        } else {
-          const tag = decision.source === 'jev-veto' ? ' (veto)' : decision.accepted ? ' (accepted)' : '';
-          reasonEl.textContent = `${decision.source} / ${decision.reason}${tag}`;
-        }
+        reasonEl.textContent = decision === null ? '-' : `${decision.source} / ${decision.reason} (accepted)`;
       }
       if (latencyEl) latencyEl.textContent = `${Math.round(decision?.latencyMs ?? 0)} ms`;
 
@@ -37,13 +32,10 @@ export function createAgentPanel(root: Document | HTMLElement): AgentPanel {
           detailEl.textContent = 'No decision yet';
           return;
         }
-        const legal = decision.legal.join(', ') || '-';
-        const metrics = decision.metrics;
-        const safety = metrics === null ? '-' : `tail=${metrics.tailOk} food=${metrics.foodOk} space=${metrics.space} dist=${metrics.dist}`;
         const usage = decision.usage;
         const tokens = usage === null ? '-' : `${usage.input_tokens}+${usage.output_tokens}`;
         const stats = snapshot.stats;
-        detailEl.textContent = `legal=[${legal}] proposed=${decision.proposed ?? '-'} ${safety} | tokens=${tokens} | calls=${stats.jevCalls} vetoes=${stats.vetoes} budget=${stats.budgetExhausted} errors=${stats.errors}`;
+        detailEl.textContent = `proposed=${decision.proposed} tokens=${tokens} | calls=${stats.jevCalls} budget=${stats.budgetExhausted} errors=${stats.errors}`;
       }
     },
   };

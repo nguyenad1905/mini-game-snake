@@ -1,5 +1,5 @@
 import { DEFAULT_TICK_MS, MAX_TICK_MS, MIN_TICK_MS } from '../core/constants';
-import type { AgentMode, JevMode } from '../core/agent/types';
+import type { AgentMode } from '../core/agent/types';
 
 /** Default per-game Jev call budget, approved by the owner. */
 export const DEFAULT_MAX_CALLS = 500;
@@ -25,16 +25,9 @@ export function parseTickMs(search: string): number {
   return Math.min(MAX_TICK_MS, Math.max(MIN_TICK_MS, value));
 }
 
-/** `?mode=human|planner|jev`, defaulting to the Phase 1 keyboard mode. */
+/** Only two modes remain: keyboard play and direct Jev play. */
 export function parseMode(search: string): AgentMode {
-  const value = new URLSearchParams(search).get('mode');
-  return value === 'planner' || value === 'jev' ? value : 'human';
-}
-
-/** `?jev=auto|force|safe`, defaulting to the free certified-first mode. */
-export function parseJevMode(search: string): JevMode {
-  const value = new URLSearchParams(search).get('jev');
-  return value === 'force' || value === 'safe' ? value : 'auto';
+  return new URLSearchParams(search).get('mode') === 'jev' ? 'jev' : 'human';
 }
 
 /** `?maxCalls=<integer>`, defaulting to DEFAULT_MAX_CALLS; 0 means unlimited. */
