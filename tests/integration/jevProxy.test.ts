@@ -130,7 +130,7 @@ afterAll(() => {
 });
 
 describe('T6 Jev proxy', () => {
-  it('forwards a validated payload and returns a certified decision', async () => {
+  it('forwards a validated payload and returns Jev choice directly', async () => {
     const stub = await startStub({ status: 200, body: goodAnswer });
     try {
       const response = await new JevProxy(config(stub.url)).handle(post(alignedState()));
@@ -139,11 +139,11 @@ describe('T6 Jev proxy', () => {
       expect(body['action']).toBe('right');
       expect(body['proposed']).toBe('right');
       expect(body['accepted']).toBe(true);
-      expect(body['reason']).toBe('certified');
+      expect(body['reason']).toBe('direct');
       expect(body['source']).toBe('jev');
+      expect(body['certified']).toBeNull();
       expect(body['confidence']).toBe(0.82);
       expect(record(body['usage'])['input_tokens']).toBe(420);
-      expect(body['metrics']).not.toBeNull();
       expect(JSON.stringify(body)).not.toContain(KEY);
 
       expect(stub.requests).toHaveLength(1);
@@ -157,6 +157,7 @@ describe('T6 Jev proxy', () => {
       expect(jevState['head']).toEqual({ x: 10, y: 10 });
       expect(jevState['body']).toHaveLength(3);
       expect(jevState['legal_actions']).toContain('right');
+      expect(JSON.stringify(jevState['instructions'])).not.toContain('Hamiltonian');
       const move = record(record(payload['questions'])['move']);
       expect(Object.keys(record(move['criteria'])).sort()).toEqual(['down', 'left', 'right', 'up']);
     } finally {
@@ -164,9 +165,7 @@ describe('T6 Jev proxy', () => {
     }
   });
 
-  it('certifies an off-cycle proposal server-side and returns a safe veto payload', async () => {
-    // Upstream always proposes 'up', which is legal but off-cycle for the
-    // aligned starting snake. The proxy must never forward that action.
+  it('returns an off-cycle proposal verbatim — no certifier and no veto', async () => {
     const offCycleAnswer = {
       answers: {
         move: { choice: 'up', confidence: 0.91, probabilities: { up: 0.7, right: 0.2 } },
@@ -180,13 +179,29 @@ describe('T6 Jev proxy', () => {
       expect(response.status).toBe(200);
       const body = record(response.body);
       expect(body['proposed']).toBe('up');
-      expect(body['accepted']).toBe(false);
-      expect(body['source']).toBe('jev-veto');
-      expect(body['reason']).toBe('breaks-cycle');
-      expect(body['certified']).toBe('right');
-      // The browser receives the certified move, never the rejected proposal.
-      expect(body['action']).toBe('right');
-      expect(body['action']).not.toBe(body['proposed']);
+      expect(body['action']).toBe('up');
+      expect(body['accepted']).toBe(true);
+      expect(body['source']).toBe('jev');
+      expect(body['reason']).toBe('direct');
+      expect(body['certified']).toBeNull();
+    } finally {
+      stub.server.close();
+    }
+  });
+
+  it('returns a reversing choice verbatim; the game engine resolves it', async () => {
+    const reverseAnswer = {
+      answers: { move: { choice: 'left', confidence: 0.5 } },
+      model: 'jev-1.14.0',
+      usage: { input_tokens: 10, output_tokens: 2 },
+    };
+    const stub = await startStub({ status: 200, body: reverseAnswer });
+    try {
+      const response = await new JevProxy(config(stub.url)).handle(post(alignedState()));
+      expect(response.status).toBe(200);
+      expect(record(response.body)['action']).toBe('left');
+      expect(record(response.body)['accepted']).toBe(true);
+      expect(record(response.body)['reason']).toBe('direct');
     } finally {
       stub.server.close();
     }

@@ -1,6 +1,12 @@
 import { GRID_H, GRID_W } from './core/constants';
 import type { Cell, DeathReason, Direction, GameState, GameStatus } from './core/types';
-import type { AgentDecision, AgentLoop, AgentStats } from './core/agent/types';
+import type {
+  AgentDecision,
+  AgentLoop,
+  AgentStats,
+  DecisionReason,
+  DecisionSource,
+} from './core/agent/types';
 
 /** Read-only snapshot of the game state exposed to the test harness. */
 export interface SnakeStateSnapshot {
@@ -19,14 +25,11 @@ export interface AgentSnapshot {
   readonly mode: AgentLoop['mode'];
   readonly running: boolean;
   readonly lastDecision: {
-    readonly action: Direction | null;
-    readonly proposed: Direction | null;
-    readonly accepted: boolean;
-    readonly reason: AgentDecision['reason'];
-    readonly source: AgentDecision['source'];
-    readonly certified: Direction | null;
-    readonly legal: readonly Direction[];
-    readonly metrics: AgentDecision['metrics'];
+    readonly action: Direction;
+    readonly proposed: Direction;
+    readonly accepted: true;
+    readonly reason: DecisionReason;
+    readonly source: DecisionSource;
     readonly latencyMs: number;
     readonly confidence: number | null;
     readonly usage: AgentDecision['usage'];
@@ -76,17 +79,13 @@ function buildSnapshot(state: GameState): SnakeStateSnapshot {
 
 /** Copies one decision into a deeply frozen snapshot value. */
 function cloneDecision(decision: AgentDecision): AgentSnapshot['lastDecision'] {
-  const metrics = decision.metrics;
   const usage = decision.usage;
   return Object.freeze({
     action: decision.action,
     proposed: decision.proposed,
-    accepted: decision.accepted,
+    accepted: true,
     reason: decision.reason,
     source: decision.source,
-    certified: decision.certified,
-    legal: Object.freeze([...decision.legal]),
-    metrics: metrics === null ? null : Object.freeze({ ...metrics }),
     latencyMs: decision.latencyMs,
     confidence: decision.confidence,
     usage: usage === null ? null : Object.freeze({ ...usage }),

@@ -1,6 +1,8 @@
-import { GRID_H, GRID_W, START_LENGTH } from '../src/core/constants.ts';
-import { DIRECTION_ORDER } from '../src/core/planner/legal.ts';
+import { DIRECTIONS, GRID_H, GRID_W, OPPOSITE, START_LENGTH } from '../src/core/constants.ts';
 import type { Cell, Direction } from '../src/core/types.ts';
+
+/** All four lowercase directions; no planner module owns this list any more. */
+export const DIRECTION_ORDER: readonly Direction[] = ['up', 'right', 'down', 'left'];
 
 /**
  * The validated subset of a browser snapshot the proxy is allowed to use.
@@ -37,6 +39,23 @@ function isCell(value: unknown): value is Cell {
 
 function copyCell(cell: Cell): Cell {
   return { x: cell.x, y: cell.y };
+}
+
+/**
+ * Legal moves for the Jev payload only. The proxy never rejects a choice
+ * against this list — Jev moves are executed verbatim and a bad choice may
+ * end the game. It is informational, matching the engine's own rules.
+ */
+export function legalDirections(state: ValidState): Direction[] {
+  const head = state.snake[0];
+  const body = state.snake.slice(0, -1);
+  return DIRECTION_ORDER.filter((direction) => {
+    if (direction === OPPOSITE[state.direction]) return false;
+    const vector = DIRECTIONS[direction];
+    const next = { x: head.x + vector.x, y: head.y + vector.y };
+    if (next.x < 0 || next.y < 0 || next.x >= GRID_W || next.y >= GRID_H) return false;
+    return !body.some((cell) => cell.x === next.x && cell.y === next.y);
+  });
 }
 
 /** Returns a clean state, or null when the snapshot is inconsistent. */

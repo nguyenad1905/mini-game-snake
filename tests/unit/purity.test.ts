@@ -137,10 +137,11 @@ describe('src/core purity', () => {
     expect(coreFiles.length).toBeGreaterThan(0);
   });
 
-  it('covers nested planner modules in the purity guard', () => {
-    for (const module of ['cycle', 'legal', 'heuristic', 'certify']) {
-      expect(coreFiles).toContain(join('planner', `${module}.ts`));
+  it('covers the agent module in the purity guard', () => {
+    for (const module of ['agent', 'types']) {
+      expect(coreFiles).toContain(join('agent', `${module}.ts`));
     }
+    expect(coreFiles.some((file) => file.startsWith('planner'))).toBe(false);
   });
 
   it.each(coreFiles)('%s does not use browser identifiers', (fileName) => {

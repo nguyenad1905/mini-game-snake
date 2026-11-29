@@ -1,12 +1,9 @@
 import { GRID_H, GRID_W } from '../src/core/constants.ts';
 import type { TokenUsage } from '../src/core/agent/types.ts';
-import type { Decision } from '../src/core/planner/certify.ts';
-import { certifyDecision } from '../src/core/planner/certify.ts';
-import { DIRECTION_ORDER, legalMoves } from '../src/core/planner/legal.ts';
 import type { Direction } from '../src/core/types.ts';
 import { IP_BUDGET_WINDOW_MS, type ServerConfig } from './config.ts';
 import type { ValidState } from './stateValidator.ts';
-import { validateState } from './stateValidator.ts';
+import { DIRECTION_ORDER, legalDirections, validateState } from './stateValidator.ts';
 
 /** What every transport hands to the shared proxy core. */
 export interface ProxyRequest {
@@ -71,13 +68,13 @@ function usageOf(value: unknown): TokenUsage | null {
   return input === null || output === null ? null : { input_tokens: input, output_tokens: output };
 }
 
-/** The browser sends lowercase directions; a different choice is a bad answer. */
-function parseAnswer(data: unknown, legal: readonly Direction[]): JevAnswer | null {
+/** Any lowercase direction is a valid choice; unsafe ones end the game. */
+function parseAnswer(data: unknown): JevAnswer | null {
   if (!isRecord(data) || !isRecord(data['answers'])) return null;
   const move = data['answers']['move'] ?? Object.values(data['answers'])[0];
   if (!isRecord(move)) return null;
   const choice = move['choice'];
-  if (typeof choice !== 'string' || !legal.some((option) => option === choice)) return null;
+  if (typeof choice !== 'string' || !DIRECTION_ORDER.some((option) => option === choice)) return null;
 
   const probabilities = move['probabilities'];
   return {
@@ -107,12 +104,12 @@ export function buildJevPayload(state: ValidState, legal: readonly Direction[], 
       tick: state.tick,
       legal_actions: legal,
       instructions:
-        'The snake has left its safe Hamiltonian cycle. Choose exactly one legal move that restores safety: keep the body able to reach its tail, keep free space connected, and do not seal off the food. The body includes the head at index zero. You cannot reverse into the body.',
+        'Choose exactly one direction for the snake. Your choice is executed verbatim: a move into a wall or your own body ends the game. The head is at index zero and you cannot reverse into the body.',
     },
     questions: {
       move: {
         type: 'choice',
-        instructions: 'Choose exactly one safe legal action to maximize long-term survival and eventually fill the board.',
+        instructions: 'Choose one direction (up, right, down, left). The snake follows it immediately, with no safety veto.',
         criteria,
       },
     },
@@ -208,7 +205,7 @@ export class JevProxy {
       return failure(429, 'budget-exceeded');
     }
 
-    const legal = legalMoves(state);
+    const legal = legalDirections(state);
     if (legal.length === 0) return failure(422, 'no-legal-move');
     this.budgets.set(session, used + 1);
     bucket.calls += 1;
@@ -244,12 +241,21 @@ export class JevProxy {
     } catch {
       return failure(502, 'jev-invalid-json');
     }
-    const answer = parseAnswer(data, legal);
+    const answer = parseAnswer(data);
     if (answer === null) return failure(502, 'jev-invalid-choice');
 
-    // The planner always has the last word: even a perfectly legal proposal
-    // is certified again here before it is sent to the browser.
-    const decision: Decision = certifyDecision(state, answer.choice);
+    // No certifier and no veto: Jev's lowercase choice is returned verbatim.
+    // A choice into a wall or the body is left for the game engine to resolve.
+    const decision = {
+      action: answer.choice,
+      proposed: answer.choice,
+      accepted: true as const,
+      reason: 'direct' as const,
+      source: 'jev' as const,
+      certified: null,
+      legal,
+      metrics: null,
+    };
     return {
       status: 200,
       body: {

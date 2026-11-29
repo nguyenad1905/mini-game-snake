@@ -7,12 +7,7 @@ import { fetchJevDecision } from './platform/jevClient';
 import { parseSeed } from './platform/seed';
 import { createSessionId } from './platform/session';
 import { createLocalStorageAdapter } from './platform/storage';
-import {
-  parseJevMode,
-  parseMaxCalls,
-  parseMode,
-  parseTickMs,
-} from './platform/urlParams';
+import { parseMaxCalls, parseMode, parseTickMs } from './platform/urlParams';
 import { buildAgentSnapshot, exposeAgentState, exposeTestState } from './testBridge';
 import { createAgentPanel } from './ui/agentPanel';
 import { bindKeyboard } from './ui/keyboard';
@@ -32,7 +27,6 @@ function boot(): void {
 
   const search = location.search;
   const mode = parseMode(search);
-  const jevMode = parseJevMode(search);
   const maxCalls = parseMaxCalls(search);
   const seed = parseSeed(search);
   const tickMs = parseTickMs(search);
@@ -41,7 +35,7 @@ function boot(): void {
     random: seed === null ? Math.random : createRng(seed),
     storage: createLocalStorageAdapter(),
   });
-  let loop = createAgentLoop({ mode, jevMode, maxCalls });
+  let loop = createAgentLoop({ mode, maxCalls });
   let readyDecision: AgentDecision | null = null;
   let inFlight = false;
   let generation = 0;
@@ -126,7 +120,7 @@ function boot(): void {
     generation += 1;
     sessionId = createSessionId();
     readyDecision = null;
-    loop = createAgentLoop({ mode, jevMode, maxCalls });
+    loop = createAgentLoop({ mode, maxCalls });
     restart(state);
     start(state);
     loop.running = true;
