@@ -286,3 +286,7 @@ Với mọi lỗi trên, không có quyết định mới ⇒ rắn đi thẳng 
 - CI (`main`) gồm: quét secret → typecheck app → typecheck server → test (có no-network guard) → build app → build server. Job CI **không** cần key; khi thiếu key, server trả 503 và test assert đúng 503.
 - Không còn benchmark/replay offline — 100% quyết định trong chế độ `jev` đều đi qua proxy (trừ khi lỗi/đáo hạn thì rắn đi thẳng).
 - **Nghiệm thu với key thật (cần owner):** chạy server prod như §11.3, mở `?mode=jev&maxCalls=500`, kiểm tra panel hiện `jev / direct`, số `calls`, `budget`, `errors` đúng, log đã redact (không in key), và browser không chạm `api.typesafe.ai`. Thử cho Jev chọn vào tường để xác nhận rắn chết thật (không cứu). Dev-Bot không tự chạy bước này vì không có key.
+
+## 12. Sơ đồ hoạt động
+
+- Xem sơ đồ tương tác (HTML + SVG, kèm ví dụ bàn cờ và dòng thời gian): [docs/architecture-diagram.html](docs/architecture-diagram.html).
