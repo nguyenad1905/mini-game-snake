@@ -205,9 +205,9 @@ npm run build     # tsc --noEmit && vite build -> dist/
 | `?mode=` | `human` / `jev` | `human` | Chế độ chơi; `jev` tự bật ván và gọi proxy mỗi tick |
 | `?maxCalls=` | số nguyên ≥ 0 | `500` | Trần gọi Jev mỗi ván; `0` = không giới hạn |
 | `?seed=` | uint32 | ngẫu nhiên | Nguồn ngẫu nhiên tất định (`createRng`) |
-| `?tickMs=` | 20..5000 | `150` | Nhịp tick, giữ nguyên từ Phase 1 |
+| `?tickMs=` | 20..5000 | theo mode | Có giá trị URL thì dùng cho cả 2 mode; không có thì `human` = `150`, `jev` = `500` |
 
-Nút `mode-toggle-btn` đổi `human` ↔ `jev` **ngay trong lúc ván đang chạy**: không restart, không đổi điểm/tick; request Jev cũ đang bay bị hủy (generation tăng). Restart/R giữ nguyên mode đã toggle, không quay về mode trong URL.
+Nút `mode-toggle-btn` đổi `human` ↔ `jev` **ngay trong lúc ván đang chạy**: không restart, không đổi điểm/tick; request Jev cũ đang bay bị hủy (generation tăng). Restart/R giữ nguyên mode đã toggle, không quay về mode trong URL. Nếu URL không có `?tickMs=` hợp lệ, nhịp tick đổi theo mode (`150` ↔ `500`); nếu có, giá trị URL luôn thắng. Panel luôn hiện `calls/budget/errors` ngay cả khi chưa có quyết định — lỗi Jev tăng `errors` là thấy ngay.
 
 `window.__SNAKE_AGENT__` là getter chỉ-đọc, trả snapshot **deep-frozen**:
 `{ mode, running, lastDecision: { action, proposed, accepted, reason, source, latencyMs, confidence, usage, stateTick } | null, stats: { ticks, jevCalls, errors, budgetExhausted, totalLatencyMs } }`.

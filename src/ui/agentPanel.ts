@@ -42,14 +42,17 @@ export function createAgentPanel(root: Document | HTMLElement): AgentPanel {
       }
 
       if (detailEl) {
+        const stats = snapshot.stats;
+        const counters = `calls=${stats.jevCalls} budget=${stats.budgetExhausted} errors=${stats.errors}`;
         if (decision === null) {
-          detailEl.textContent = 'No decision yet';
+          // Keep the counters visible: a late/erroring Jev request shows up
+          // immediately as errors++ even without a decision to display.
+          detailEl.textContent = `No decision yet | ${counters}`;
           return;
         }
         const usage = decision.usage;
         const tokens = usage === null ? '-' : `${usage.input_tokens}+${usage.output_tokens}`;
-        const stats = snapshot.stats;
-        detailEl.textContent = `proposed=${decision.proposed} tokens=${tokens} | calls=${stats.jevCalls} budget=${stats.budgetExhausted} errors=${stats.errors}`;
+        detailEl.textContent = `proposed=${decision.proposed} tokens=${tokens} | ${counters}`;
       }
     },
   };
