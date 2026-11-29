@@ -78,7 +78,7 @@ Ghi rõ:
 - `score` và `high-score` chứa số nguyên ở dạng text.
 - Ngoài 6 testid trên, thẻ `<canvas>` còn mang `data-testid="board"` (dùng để tìm canvas trong `src/main.ts`; không phải testid HUD).
 
-Phase 2 bổ sung **4 testid** cho panel quyết định (vẫn giữ nguyên 6 testid HUD ở trên):
+Phase 2 bổ sung **5 testid** cho panel quyết định và **1 nút toggle mode** (vẫn giữ nguyên 7 testid ở trên):
 
 | testid | Ý nghĩa |
 |---|---|
@@ -87,6 +87,7 @@ Phase 2 bổ sung **4 testid** cho panel quyết định (vẫn giữ nguyên 6 
 | `agent-reason` | Nguồn + lý do, ví dụ `jev / direct (accepted)` |
 | `agent-latency` | Độ trễ quyết định gần nhất, đơn vị ms |
 | `agent-detail` | Đề xuất, token, số lần gọi/trần, số lỗi |
+| `mode-toggle-btn` | Nút đổi `human` ↔ `jev`; text `Mode: Human`/`Mode: Jev`, kèm `aria-pressed` và `data-mode` |
 
 Panel luôn hiện trong DOM; ở chế độ `human` các giá trị là `-` / `0 ms`.
 
@@ -204,6 +205,8 @@ npm run build     # tsc --noEmit && vite build -> dist/
 | `?maxCalls=` | số nguyên ≥ 0 | `500` | Trần gọi Jev mỗi ván; `0` = không giới hạn |
 | `?seed=` | uint32 | ngẫu nhiên | Nguồn ngẫu nhiên tất định (`createRng`) |
 | `?tickMs=` | 20..5000 | `150` | Nhịp tick, giữ nguyên từ Phase 1 |
+
+Nút `mode-toggle-btn` đổi `human` ↔ `jev` **ngay trong lúc ván đang chạy**: không restart, không đổi điểm/tick; request Jev cũ đang bay bị hủy (generation tăng). Restart/R giữ nguyên mode đã toggle, không quay về mode trong URL.
 
 `window.__SNAKE_AGENT__` là getter chỉ-đọc, trả snapshot **deep-frozen**:
 `{ mode, running, lastDecision: { action, proposed, accepted, reason, source, latencyMs, confidence, usage, stateTick } | null, stats: { ticks, jevCalls, errors, budgetExhausted, totalLatencyMs } }`.

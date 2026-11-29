@@ -1,3 +1,4 @@
+import type { AgentMode } from '../core/agent/types';
 import type { GameState, GameStatus } from '../core/types';
 
 /** Text shown in the game-status element for every status. */
@@ -19,6 +20,10 @@ export interface Hud {
   onPause(callback: HudCallback): void;
   /** Registers the handler of the restart button. */
   onRestart(callback: HudCallback): void;
+  /** Registers the handler of the human/Jev toggle button. */
+  onModeToggle(callback: HudCallback): void;
+  /** Reflects the current mode into the toggle button. */
+  setMode(mode: AgentMode): void;
 }
 
 /**
@@ -32,6 +37,7 @@ export function createHud(root: Document | HTMLElement): Hud {
   const startBtn = root.querySelector<HTMLElement>('[data-testid="start-btn"]');
   const pauseBtn = root.querySelector<HTMLElement>('[data-testid="pause-btn"]');
   const restartBtn = root.querySelector<HTMLElement>('[data-testid="restart-btn"]');
+  const modeToggleBtn = root.querySelector<HTMLElement>('[data-testid="mode-toggle-btn"]');
   const scoreEl = root.querySelector<HTMLElement>('[data-testid="score"]');
   const highScoreEl = root.querySelector<HTMLElement>('[data-testid="high-score"]');
   const statusEl = root.querySelector<HTMLElement>('[data-testid="game-status"]');
@@ -39,6 +45,7 @@ export function createHud(root: Document | HTMLElement): Hud {
   const startHandlers: HudCallback[] = [];
   const pauseHandlers: HudCallback[] = [];
   const restartHandlers: HudCallback[] = [];
+  const modeToggleHandlers: HudCallback[] = [];
 
   const emit = (handlers: HudCallback[]): void => {
     for (const handler of handlers.slice()) handler();
@@ -47,6 +54,7 @@ export function createHud(root: Document | HTMLElement): Hud {
   startBtn?.addEventListener('click', () => emit(startHandlers));
   pauseBtn?.addEventListener('click', () => emit(pauseHandlers));
   restartBtn?.addEventListener('click', () => emit(restartHandlers));
+  modeToggleBtn?.addEventListener('click', () => emit(modeToggleHandlers));
 
   return {
     update(state: GameState): void {
@@ -76,6 +84,16 @@ export function createHud(root: Document | HTMLElement): Hud {
     },
     onRestart(callback: HudCallback): void {
       restartHandlers.push(callback);
+    },
+    onModeToggle(callback: HudCallback): void {
+      modeToggleHandlers.push(callback);
+    },
+    setMode(mode: AgentMode): void {
+      if (!modeToggleBtn) return;
+      const isJev = mode === 'jev';
+      modeToggleBtn.textContent = isJev ? 'Mode: Jev' : 'Mode: Human';
+      modeToggleBtn.setAttribute('aria-pressed', isJev ? 'true' : 'false');
+      modeToggleBtn.setAttribute('data-mode', mode);
     },
   };
 }

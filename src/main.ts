@@ -1,4 +1,4 @@
-import { applyDecision, createAgentLoop, shouldRequestJev } from './core/agent/agent';
+import { applyDecision, createAgentLoop, shouldRequestJev, toggleModeState } from './core/agent/agent';
 import type { AgentDecision, AgentStateView } from './core/agent/types';
 import { applyDirection, createGame, pause, restart, resume, start, step } from './core/engine';
 import { createRng } from './core/random';
@@ -26,7 +26,7 @@ function boot(): void {
   }
 
   const search = location.search;
-  const mode = parseMode(search);
+  let currentMode = parseMode(search);
   const maxCalls = parseMaxCalls(search);
   const seed = parseSeed(search);
   const tickMs = parseTickMs(search);
@@ -35,7 +35,7 @@ function boot(): void {
     random: seed === null ? Math.random : createRng(seed),
     storage: createLocalStorageAdapter(),
   });
-  let loop = createAgentLoop({ mode, maxCalls });
+  let loop = createAgentLoop({ mode: currentMode, maxCalls });
   let readyDecision: AgentDecision | null = null;
   let inFlight = false;
   let generation = 0;
@@ -55,6 +55,7 @@ function boot(): void {
   const render = (): void => {
     draw(ctx, state);
     hud.update(state);
+    hud.setMode(currentMode);
     agentPanel.update(buildAgentSnapshot(loop));
   };
 
@@ -120,7 +121,7 @@ function boot(): void {
     generation += 1;
     sessionId = createSessionId();
     readyDecision = null;
-    loop = createAgentLoop({ mode, maxCalls });
+    loop = createAgentLoop({ mode: currentMode, maxCalls });
     restart(state);
     start(state);
     loop.running = true;
@@ -138,6 +139,16 @@ function boot(): void {
   });
   hud.onPause(togglePause);
   hud.onRestart(restartGame);
+  hud.onModeToggle(() => {
+    const toggled = toggleModeState({ mode: currentMode, generation, readyDecision });
+    currentMode = toggled.mode;
+    generation = toggled.generation;
+    readyDecision = toggled.readyDecision;
+    loop.mode = currentMode;
+    // The running game and its clock are untouched: only the move source flips.
+    render();
+    if (currentMode === 'jev' && state.status === 'playing') prefetch();
+  });
 
   bindKeyboard({
     onDirection: (direction) => {

@@ -1,7 +1,29 @@
 import { OPPOSITE } from '../constants';
 import { applyDirection } from '../engine';
 import type { GameState } from '../types';
-import type { AgentDecision, AgentLoop, AgentLoopOptions, AgentStateView } from './types';
+import type { AgentDecision, AgentLoop, AgentLoopOptions, AgentMode, AgentStateView } from './types';
+
+/** Flips the only two modes without touching the running game state. */
+export function nextAgentMode(mode: AgentMode): AgentMode {
+  return mode === 'human' ? 'jev' : 'human';
+}
+
+/**
+ * Everything the UI toggle changes: the new mode, an incremented generation
+ * that invalidates an in-flight request, and a cleared ready decision.
+ * The GameState is deliberately not part of this — the round keeps running.
+ */
+export function toggleModeState(state: {
+  readonly mode: AgentMode;
+  readonly generation: number;
+  readonly readyDecision: AgentDecision | null;
+}): { mode: AgentMode; generation: number; readyDecision: AgentDecision | null } {
+  return {
+    mode: nextAgentMode(state.mode),
+    generation: state.generation + 1,
+    readyDecision: null,
+  };
+}
 
 export function createAgentLoop(options: AgentLoopOptions): AgentLoop {
   return {
