@@ -6,6 +6,8 @@ export const GRID_H = 20;
 export const START_LENGTH = 3;
 
 export const DEFAULT_TICK_MS = 150;
+/** Jev mode runs slower by default so each paid call has room to resolve. */
+export const DEFAULT_JEV_TICK_MS = 500;
 export const MIN_TICK_MS = 20;
 export const MAX_TICK_MS = 5000;
 

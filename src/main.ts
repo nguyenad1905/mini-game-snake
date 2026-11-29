@@ -7,7 +7,7 @@ import { fetchJevDecision } from './platform/jevClient';
 import { parseSeed } from './platform/seed';
 import { createSessionId } from './platform/session';
 import { createLocalStorageAdapter } from './platform/storage';
-import { parseMaxCalls, parseMode, parseTickMs } from './platform/urlParams';
+import { hasExplicitTickMs, parseMaxCalls, parseMode, tickMsForMode } from './platform/urlParams';
 import { buildAgentSnapshot, exposeAgentState, exposeTestState } from './testBridge';
 import { createAgentPanel } from './ui/agentPanel';
 import { bindKeyboard } from './ui/keyboard';
@@ -29,7 +29,8 @@ function boot(): void {
   let currentMode = parseMode(search);
   const maxCalls = parseMaxCalls(search);
   const seed = parseSeed(search);
-  const tickMs = parseTickMs(search);
+  const explicitTickMs = hasExplicitTickMs(search);
+  let currentTickMs = tickMsForMode(search, currentMode);
 
   const state = createGame({
     random: seed === null ? Math.random : createRng(seed),
@@ -86,7 +87,7 @@ function boot(): void {
   };
 
   const clock = createClock({
-    tickMs,
+    tickMs: currentTickMs,
     onTick: () => {
       if (loop.mode !== 'human') {
         const candidate = readyDecision;
@@ -145,7 +146,12 @@ function boot(): void {
     generation = toggled.generation;
     readyDecision = toggled.readyDecision;
     loop.mode = currentMode;
-    // The running game and its clock are untouched: only the move source flips.
+    // Without an explicit URL override, the tick rate follows the new mode.
+    // createClock.setTickMs reschedules the pending timer when running.
+    if (!explicitTickMs) {
+      currentTickMs = tickMsForMode('', currentMode);
+      clock.setTickMs(currentTickMs);
+    }
     render();
     if (currentMode === 'jev' && state.status === 'playing') prefetch();
   });

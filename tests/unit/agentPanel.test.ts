@@ -29,12 +29,16 @@ function fakeRoot(): { root: HTMLElement; elements: Map<string, FakeElement> } {
   return { root, elements };
 }
 
-function snapshot(mode: 'human' | 'jev', sent: AgentSnapshot['lastDecision']): AgentSnapshot {
+function snapshot(
+  mode: 'human' | 'jev',
+  sent: AgentSnapshot['lastDecision'],
+  stats?: AgentSnapshot['stats'],
+): AgentSnapshot {
   return {
     mode,
     running: true,
     lastDecision: sent,
-    stats: { ticks: 2, jevCalls: 1, errors: 0, budgetExhausted: 0, totalLatencyMs: 12 },
+    stats: stats ?? { ticks: 2, jevCalls: 1, errors: 0, budgetExhausted: 0, totalLatencyMs: 12 },
   };
 }
 
@@ -64,6 +68,20 @@ describe('agent panel — sent state', () => {
     createAgentPanel(root).update(snapshot('human', null));
     expect(elements.get('agent-sent')?.textContent).toBe('Sent: -');
     expect(elements.get('agent-mode')?.textContent).toBe('human');
+  });
+
+  it('keeps calls and errors visible even with no decision', () => {
+    const { root, elements } = fakeRoot();
+    createAgentPanel(root).update(snapshot('jev', null, {
+      ticks: 4,
+      jevCalls: 2,
+      errors: 2,
+      budgetExhausted: 0,
+      totalLatencyMs: 30,
+    }));
+    expect(elements.get('agent-detail')?.textContent).toBe(
+      'No decision yet | calls=2 budget=0 errors=2',
+    );
   });
 
   it('renders the exact snapshot sent to the proxy', () => {
