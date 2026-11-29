@@ -1,4 +1,4 @@
-import type { AgentDecision, AgentStateView, TokenUsage } from '../core/agent/types';
+import type { AgentDecision, AgentStateView, SentStateView, TokenUsage } from '../core/agent/types';
 import type { Direction } from '../core/types';
 import { JEV_SESSION_HEADER } from './session';
 
@@ -13,6 +13,13 @@ function toDirection(value: unknown): Direction | null {
 
 function toNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function toLegal(value: unknown): readonly Direction[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry) => toDirection(entry))
+    .filter((entry): entry is Direction => entry !== null);
 }
 
 function toUsage(value: unknown): TokenUsage | null {
@@ -43,6 +50,15 @@ export async function fetchJevDecision(
   const action = toDirection(payload['action']);
   if (action === null) throw new Error('jev proxy returned an invalid action');
 
+  const sentState: SentStateView = {
+    tick: view.tick,
+    head: view.snake[0] ?? null,
+    direction: view.direction,
+    food: view.food,
+    length: view.snake.length,
+    legal: toLegal(payload['legal']),
+  };
+
   return {
     action,
     proposed: action,
@@ -53,5 +69,6 @@ export async function fetchJevDecision(
     confidence: toNumber(payload['confidence']),
     usage: toUsage(payload['usage']),
     stateTick: view.tick,
+    sentState,
   };
 }

@@ -20,6 +20,16 @@ export interface AgentStateView {
   readonly score: number;
 }
 
+/** The exact snapshot that was sent to the proxy for this decision. */
+export interface SentStateView {
+  readonly tick: number;
+  readonly head: Cell | null;
+  readonly direction: Direction;
+  readonly food: Cell | null;
+  readonly length: number;
+  readonly legal: readonly Direction[];
+}
+
 /** One decision, including how it was reached and when it was computed. */
 export interface AgentDecision {
   readonly action: Direction;
@@ -31,6 +41,8 @@ export interface AgentDecision {
   readonly confidence: number | null;
   readonly usage: TokenUsage | null;
   readonly stateTick: number;
+  /** Set by the client when it builds the request; absent for older payloads. */
+  readonly sentState?: SentStateView | null;
 }
 
 export interface AgentStats {
