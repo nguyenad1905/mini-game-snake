@@ -192,7 +192,7 @@ npm run build     # tsc --noEmit && vite build -> dist/
 
 ## 11. Ghi chú cho Phase 2
 
-- Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 6 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs`.
+- Phase 1 **chưa** có phần gọi model. Mục tiêu của Phase 1 là dựng sẵn **hợp đồng** để harness Jev auto-test có thể điều khiển và quan sát ván: 7 `data-testid`, `window.__SNAKE_STATE__` (snapshot chỉ-đọc, deep-clone + frozen) và tham số `?tickMs` (5 testid mới của panel Jev ở §11.2).
 - Phase 2 sẽ bổ sung phần **gọi model** (tích hợp Jev API), planner, replay JSON và benchmark CLI — những phần này **không** nằm trong Phase 1.
 - Harness nên điều khiển ván bằng `data-testid` + phím bàn phím (Arrow/WASD/Space/R) và đọc trạng thái qua `window.__SNAKE_STATE__`; không được sửa trực tiếp state sống (snapshot đã đóng băng).
 
@@ -262,7 +262,7 @@ Tất cả chỉ đọc từ snapshot; panel **không** ghi vào state sống. `
 
 ```bash
 npm run build && npm run build:server
-npm start:server          # bind 127.0.0.1:3000, serve dist/ + /api/*
+npm run start:server      # bind 127.0.0.1:3000, serve dist/ + /api/*
 ```
 
 Server chỉ bind `127.0.0.1` và **không có auth** — tuyệt đối không deploy public. Key chỉ nằm ở server, không log, không trả về client. `/api/status` trả `{ jevConfigured, model, maxCalls }`.
@@ -285,7 +285,7 @@ Agent fallback về planner cho mọi lỗi trên ⇒ game không đứng; `stat
 
 - **Lớp 1 — theo ván:** client gửi header `X-Snake-Session` (id hợp lệ `[A-Za-z0-9_-]{8,64}`, sinh 1 lần khi bắt đầu ván/reload/bấm `R`). Trần `JEV_MAX_CALLS` = `?maxCalls=` (mặc định **500**; `0` = không giới hạn). Header thiếu/sai ⇒ dùng chung `DEFAULT_SESSION`, **không** cấp budget mới.
 - **Lớp 2 — theo IP:** `JEV_MAX_CALLS_PER_IP_PER_MINUTE` (mặc định `maxCalls * 2`) trong **cửa sổ cố định 60 giây**; `windowStart` không bị request (kể cả 429) đẩy trượt, và không reset theo `state.tick`. Tên cũ `JEV_MAX_CALLS_PER_IP` vẫn được đọc làm fallback.
-- Cả hai trả cùng shape `429 budget-exceeded`; client chỉ tăng `budgetExhausted` trong panel. Đây là lớp bảo vệ chi phí, không phải chống đối khách: đổi IP hoặc gọi quá ngưỡng trong cùng cửa sổ có thể bị 429 ⇒ fallback planner, game vẫn chạy.
+- Cả hai trả cùng shape `429 budget-exceeded`. Khi server trả 429, `fetchJevDecision` throw ⇒ `src/main.ts` tăng `stats.errors` và agent fallback planner; riêng `budgetExhausted = 1` chỉ được đặt khi **client** chạm trần `?maxCalls=` (`shouldRequestJev`), không phải khi nhận 429 từ proxy. Đây là lớp bảo vệ chi phí, không phải chống đối khách: đổi IP hoặc gọi quá ngưỡng trong cùng cửa sổ có thể bị 429 ⇒ fallback planner, game vẫn chạy.
 
 ### 11.5 Benchmark & replay (T7) và nghiệm thu cuối (T8)
 
