@@ -88,6 +88,7 @@ Phase 2 bổ sung **5 testid** cho panel quyết định và **1 nút toggle mod
 | `agent-latency` | Độ trễ quyết định gần nhất, đơn vị ms |
 | `agent-detail` | Đề xuất, token, số lần gọi/trần, số lỗi |
 | `mode-toggle-btn` | Nút đổi `human` ↔ `jev`; text `Mode: Human`/`Mode: Jev`, kèm `aria-pressed` và `data-mode` |
+| `agent-sent` | Snapshot đã gửi cho proxy: `Sent (tick=…): head=(x,y) dir=… food=(x,y) len=… legal=[…]`, hoặc `Sent: -` |
 
 Panel luôn hiện trong DOM; ở chế độ `human` các giá trị là `-` / `0 ms`.
 

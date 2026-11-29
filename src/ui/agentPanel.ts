@@ -1,3 +1,4 @@
+import type { Cell } from '../core/types';
 import type { AgentSnapshot } from '../testBridge';
 
 export interface AgentPanel {
@@ -9,6 +10,10 @@ function text(root: Document | HTMLElement, testid: string): HTMLElement | null 
   return root.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
 }
 
+function fmtCell(cell: Cell | null): string {
+  return cell === null ? 'none' : `(${cell.x},${cell.y})`;
+}
+
 /** Reads the decision hooks created in index.html; never mutates game state. */
 export function createAgentPanel(root: Document | HTMLElement): AgentPanel {
   const modeEl = text(root, 'agent-mode');
@@ -16,6 +21,7 @@ export function createAgentPanel(root: Document | HTMLElement): AgentPanel {
   const reasonEl = text(root, 'agent-reason');
   const latencyEl = text(root, 'agent-latency');
   const detailEl = text(root, 'agent-detail');
+  const sentEl = text(root, 'agent-sent');
 
   return {
     update(snapshot: AgentSnapshot): void {
@@ -26,6 +32,14 @@ export function createAgentPanel(root: Document | HTMLElement): AgentPanel {
         reasonEl.textContent = decision === null ? '-' : `${decision.source} / ${decision.reason} (accepted)`;
       }
       if (latencyEl) latencyEl.textContent = `${Math.round(decision?.latencyMs ?? 0)} ms`;
+
+      const sent = decision?.sentState ?? null;
+      if (sentEl) {
+        sentEl.textContent =
+          sent === null
+            ? 'Sent: -'
+            : `Sent (tick=${sent.tick}): head=${fmtCell(sent.head)} dir=${sent.direction} food=${fmtCell(sent.food)} len=${sent.length} legal=[${sent.legal.join(',')}]`;
+      }
 
       if (detailEl) {
         if (decision === null) {

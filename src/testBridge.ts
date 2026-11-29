@@ -6,6 +6,7 @@ import type {
   AgentStats,
   DecisionReason,
   DecisionSource,
+  SentStateView,
 } from './core/agent/types';
 
 /** Read-only snapshot of the game state exposed to the test harness. */
@@ -34,6 +35,7 @@ export interface AgentSnapshot {
     readonly confidence: number | null;
     readonly usage: AgentDecision['usage'];
     readonly stateTick: number;
+    readonly sentState: SentStateView | null;
   } | null;
   readonly stats: Readonly<AgentStats>;
 }
@@ -77,6 +79,19 @@ function buildSnapshot(state: GameState): SnakeStateSnapshot {
   });
 }
 
+/** Copies the sent snapshot into a deeply frozen value for the harness. */
+function cloneSentState(sent: SentStateView | null | undefined): SentStateView | null {
+  if (sent === null || sent === undefined) return null;
+  return Object.freeze({
+    tick: sent.tick,
+    head: sent.head === null ? null : Object.freeze({ ...sent.head }),
+    direction: sent.direction,
+    food: sent.food === null ? null : Object.freeze({ ...sent.food }),
+    length: sent.length,
+    legal: Object.freeze([...sent.legal]),
+  });
+}
+
 /** Copies one decision into a deeply frozen snapshot value. */
 function cloneDecision(decision: AgentDecision): AgentSnapshot['lastDecision'] {
   const usage = decision.usage;
@@ -90,6 +105,7 @@ function cloneDecision(decision: AgentDecision): AgentSnapshot['lastDecision'] {
     confidence: decision.confidence,
     usage: usage === null ? null : Object.freeze({ ...usage }),
     stateTick: decision.stateTick,
+    sentState: cloneSentState(decision.sentState),
   });
 }
 
