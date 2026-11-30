@@ -76,17 +76,15 @@
           </div>
 
           <div class="controls">
-            <button type="button" data-testid="start-btn">Start</button>
-            <button type="button" data-testid="pause-btn">Pause</button>
-            <button type="button" data-testid="restart-btn">Restart</button>
-            <button
-              type="button"
+            <sakuga-button data-testid="start-btn">Start</sakuga-button>
+            <sakuga-button data-testid="pause-btn" variant="secondary">Pause</sakuga-button>
+            <sakuga-button data-testid="restart-btn" variant="secondary">Restart</sakuga-button>
+            <sakuga-toggle
               data-testid="mode-toggle-btn"
+              label="Mode: Human"
               aria-pressed="false"
               data-mode="human"
-            >
-              Mode: Human
-            </button>
+            ></sakuga-toggle>
           </div>
         </section>
       </div>
@@ -96,6 +94,8 @@
       </p>
     </main>
 
+    <script src="/sakuga-vfx/button.js"></script>
+    <script src="/sakuga-vfx/toggle.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

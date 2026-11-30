@@ -17,6 +17,18 @@ export function triggerAcceptFlash(root: Document | HTMLElement): void {
     flash.classList.add('cabinet__flash--on');
   }
 
+  const canvas = root.querySelector<HTMLCanvasElement>('[data-testid="board"]');
+  const sakuga = (window as Window & { SakugaFX?: { burst: (x: number, y: number, opts: object) => void } })
+    .SakugaFX;
+  if (canvas && sakuga?.burst) {
+    const rect = canvas.getBoundingClientRect();
+    sakuga.burst(rect.left + rect.width / 2, rect.top + rect.height * 0.35, {
+      r: 72,
+      spikes: 13,
+      life: 0.38,
+    });
+  }
+
   window.setTimeout(() => {
     card?.classList.remove('decision-accepted');
     flash?.classList.remove('cabinet__flash--on');

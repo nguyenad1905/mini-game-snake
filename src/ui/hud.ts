@@ -33,11 +33,20 @@ export interface Hud {
  * single source of truth for the test hooks. Missing elements are ignored
  * instead of throwing.
  */
+/** Syncs harness-facing label text on native buttons and Sakuga hosts. */
+function setButtonLabel(el: HTMLElement, text: string): void {
+  el.textContent = text;
+  if (el.tagName === 'SAKUGA-TOGGLE') {
+    el.setAttribute('label', text);
+  }
+}
+
 export function createHud(root: Document | HTMLElement): Hud {
   const startBtn = root.querySelector<HTMLElement>('[data-testid="start-btn"]');
   const pauseBtn = root.querySelector<HTMLElement>('[data-testid="pause-btn"]');
   const restartBtn = root.querySelector<HTMLElement>('[data-testid="restart-btn"]');
   const modeToggleBtn = root.querySelector<HTMLElement>('[data-testid="mode-toggle-btn"]');
+  const modeIsToggle = modeToggleBtn?.tagName === 'SAKUGA-TOGGLE';
   const scoreEl = root.querySelector<HTMLElement>('[data-testid="score"]');
   const highScoreEl = root.querySelector<HTMLElement>('[data-testid="high-score"]');
   const statusEl = root.querySelector<HTMLElement>('[data-testid="game-status"]');
@@ -54,7 +63,11 @@ export function createHud(root: Document | HTMLElement): Hud {
   startBtn?.addEventListener('click', () => emit(startHandlers));
   pauseBtn?.addEventListener('click', () => emit(pauseHandlers));
   restartBtn?.addEventListener('click', () => emit(restartHandlers));
-  modeToggleBtn?.addEventListener('click', () => emit(modeToggleHandlers));
+  if (modeIsToggle) {
+    modeToggleBtn?.addEventListener('change', () => emit(modeToggleHandlers));
+  } else {
+    modeToggleBtn?.addEventListener('click', () => emit(modeToggleHandlers));
+  }
 
   return {
     update(state: GameState): void {
@@ -71,7 +84,7 @@ export function createHud(root: Document | HTMLElement): Hud {
       if (pauseBtn) {
         const playable = state.status === 'playing' || state.status === 'paused';
         pauseBtn.hidden = !playable;
-        pauseBtn.textContent = state.status === 'paused' ? 'Resume' : 'Pause';
+        setButtonLabel(pauseBtn, state.status === 'paused' ? 'Resume' : 'Pause');
       }
 
       if (restartBtn) restartBtn.hidden = false;
@@ -91,9 +104,13 @@ export function createHud(root: Document | HTMLElement): Hud {
     setMode(mode: AgentMode): void {
       if (!modeToggleBtn) return;
       const isJev = mode === 'jev';
-      modeToggleBtn.textContent = isJev ? 'Mode: Jev' : 'Mode: Human';
+      const label = isJev ? 'Mode: Jev' : 'Mode: Human';
+      setButtonLabel(modeToggleBtn, label);
       modeToggleBtn.setAttribute('aria-pressed', isJev ? 'true' : 'false');
       modeToggleBtn.setAttribute('data-mode', mode);
+      if (modeIsToggle) {
+        (modeToggleBtn as HTMLElement & { checked: boolean }).checked = isJev;
+      }
     },
   };
 }

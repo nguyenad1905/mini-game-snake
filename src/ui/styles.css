@@ -1,12 +1,24 @@
 :root {
-  --color-background: #0f172a;
-  --color-card: #192134;
-  --color-primary: #dc2626;
-  --color-secondary: #2563eb;
-  --color-accent: #22c55e;
-  --color-foreground: #ffffff;
-  --color-muted-foreground: #94a3b8;
-  --color-border: rgba(255, 255, 255, 0.08);
+  --sk-card: #ffffff;
+  --sk-ink: #1d1a4a;
+  --sk-dim: #8580b0;
+  --sk-soft: #b8b3ff;
+  --sk-pri: #8f8df7;
+  --sk-pri-ink: #1d1a4a;
+  --sk-acc: #ff5fa8;
+  --sk-track: #c9cbe0;
+  --sk-r: 15px;
+  --sk-bw: 3.2px;
+  --sk-sh: 6px 7px 0 var(--sk-soft);
+
+  --color-background: #f8f7ff;
+  --color-card: var(--sk-card);
+  --color-primary: #e11d48;
+  --color-secondary: var(--sk-pri);
+  --color-accent: #059669;
+  --color-foreground: var(--sk-ink);
+  --color-muted-foreground: var(--sk-dim);
+  --color-border: var(--sk-soft);
   --font-title: "Press Start 2P", monospace;
   --font-data: "VT323", monospace;
   --motion-fast: 200ms;
@@ -38,7 +50,7 @@ body {
   background: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-data);
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1.35;
 }
 
@@ -77,9 +89,10 @@ body {
 
 .stat {
   background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border: var(--sk-bw) solid var(--sk-ink);
+  border-radius: var(--sk-r);
   padding: 6px 12px;
+  box-shadow: var(--sk-sh);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -106,7 +119,7 @@ body {
 }
 
 [data-testid="game-status"] {
-  color: var(--color-secondary);
+  color: var(--sk-acc);
 }
 
 .play-area {
@@ -142,9 +155,10 @@ body {
 
 .agent-theater__card {
   background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border: var(--sk-bw) solid var(--sk-ink);
+  border-radius: var(--sk-r);
   padding: 12px 14px;
+  box-shadow: var(--sk-sh);
   transition: box-shadow var(--motion-fast) var(--motion-ease);
 }
 
@@ -155,17 +169,17 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .agent-theater[data-agent-phase="thinking"] .agent-theater__card {
     animation: none;
-    box-shadow: 0 0 0 1px var(--color-secondary);
+    box-shadow: 0 0 0 2px var(--sk-pri);
   }
 }
 
 @keyframes theater-thinking-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.35);
+    box-shadow: var(--sk-sh), 0 0 0 0 rgba(143, 141, 247, 0.35);
   }
   50% {
-    box-shadow: 0 0 16px 2px rgba(37, 99, 235, 0.55);
+    box-shadow: var(--sk-sh), 0 0 18px 3px rgba(143, 141, 247, 0.55);
   }
 }
 
@@ -175,12 +189,12 @@ body {
 
 @keyframes decision-accepted-flash {
   0% {
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.8);
-    border-color: var(--color-accent);
+    box-shadow: 0 0 0 0 rgba(255, 95, 168, 0.55);
+    border-color: var(--sk-acc);
   }
   100% {
-    box-shadow: none;
-    border-color: var(--color-border);
+    box-shadow: var(--sk-sh);
+    border-color: var(--sk-ink);
   }
 }
 
@@ -193,11 +207,11 @@ body {
 }
 
 .agent-theater[data-agent-phase="thinking"] .agent-theater__phase-label {
-  color: var(--color-secondary);
+  color: var(--sk-pri);
 }
 
 .agent-theater[data-agent-phase="ready"] .agent-theater__phase-label {
-  color: var(--color-accent);
+  color: var(--sk-acc);
 }
 
 .agent-panel {
@@ -232,9 +246,10 @@ body {
   max-height: 40vh;
   overflow-y: auto;
   background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border: var(--sk-bw) solid var(--sk-ink);
+  border-radius: var(--sk-r);
   padding: 8px 10px;
+  box-shadow: var(--sk-sh);
 }
 
 @media (min-width: 1024px) {
@@ -268,21 +283,20 @@ body {
 .cabinet {
   width: 100%;
   max-width: 620px;
-  padding: 12px;
-  background: #0c1222;
-  border: 4px solid #1e293b;
-  border-radius: 8px;
-  box-shadow:
-    inset 0 0 24px rgba(0, 0, 0, 0.65),
-    0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 14px;
+  background: var(--sk-card);
+  border: var(--sk-bw) solid var(--sk-ink);
+  border-radius: var(--sk-r);
+  box-shadow: var(--sk-sh);
 }
 
 .cabinet__screen {
   position: relative;
-  border: 2px solid var(--color-border);
-  border-radius: 4px;
+  border: var(--sk-bw) solid var(--sk-pri);
+  border-radius: calc(var(--sk-r) - 4px);
   overflow: hidden;
-  background: var(--color-card);
+  background: #0e1424;
+  box-shadow: inset 0 0 0 2px var(--sk-soft);
 }
 
 .cabinet__screen--scanline::after {
@@ -292,8 +306,8 @@ body {
   inset: 0;
   background: repeating-linear-gradient(
     0deg,
-    rgba(0, 0, 0, 0.06) 0,
-    rgba(0, 0, 0, 0.06) 1px,
+    rgba(255, 255, 255, 0.03) 0,
+    rgba(255, 255, 255, 0.03) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -312,7 +326,7 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: rgba(34, 197, 94, 0.25);
+  background: rgba(255, 95, 168, 0.22);
   opacity: 0;
 }
 
@@ -332,117 +346,21 @@ body {
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 14px 18px;
   justify-content: center;
+  align-items: flex-end;
   width: 100%;
   max-width: 620px;
+  overflow: visible;
 }
 
-.controls button {
-  min-height: 44px;
-  min-width: 100px;
-  padding: 10px 14px;
-  font-family: var(--font-data);
-  font-size: 18px;
-  color: var(--color-foreground);
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  cursor: pointer;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 0 rgba(0, 0, 0, 0.35),
-    0 6px 14px rgba(0, 0, 0, 0.38);
-  transition:
-    background-color var(--motion-fast) var(--motion-ease),
-    border-color var(--motion-fast) var(--motion-ease),
-    box-shadow var(--motion-fast) var(--motion-ease),
-    transform 80ms var(--motion-ease);
+.controls sakuga-button,
+.controls sakuga-toggle {
+  flex: 0 1 auto;
 }
 
-.controls button:hover {
-  border-color: color-mix(in srgb, var(--color-secondary) 75%, #fff 25%);
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 5px 0 rgba(0, 0, 0, 0.32),
-    0 10px 22px rgba(0, 0, 0, 0.45);
-}
-
-.controls button:focus-visible {
-  outline: 3px solid var(--color-secondary);
-  outline-offset: 2px;
-}
-
-.controls button:active {
-  transform: translateY(2px);
-  box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 1px 0 rgba(0, 0, 0, 0.25);
-  transition-duration: 80ms;
-}
-
-.controls button:active:not(:disabled) {
-  scale: 0.98;
-}
-
-.controls button[data-testid="start-btn"]:hover {
-  border-color: var(--color-secondary);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 5px 0 rgba(0, 0, 0, 0.32),
-    0 10px 22px rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(37, 99, 235, 0.45);
-}
-
-.controls button[data-testid="pause-btn"]:hover {
-  border-color: #facc15;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 5px 0 rgba(0, 0, 0, 0.32),
-    0 10px 22px rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(250, 204, 21, 0.4);
-}
-
-.controls button[data-testid="restart-btn"]:hover {
-  border-color: var(--color-primary);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 5px 0 rgba(0, 0, 0, 0.32),
-    0 10px 22px rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(220, 38, 38, 0.42);
-}
-
-.controls button[data-testid="mode-toggle-btn"]:hover {
-  border-color: var(--color-accent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 5px 0 rgba(0, 0, 0, 0.32),
-    0 10px 22px rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(34, 197, 94, 0.38);
-}
-
-.controls button[data-testid="start-btn"] {
-  background: #1e3a5f;
-  border-color: var(--color-secondary);
-}
-
-.controls button[data-testid="pause-btn"] {
-  border-color: #facc15;
-}
-
-.controls button[data-testid="restart-btn"] {
-  border-color: var(--color-primary);
-}
-
-.controls button[data-testid="mode-toggle-btn"] {
-  border-color: var(--color-accent);
-}
-
-.controls button[data-testid="mode-toggle-btn"][data-mode="jev"] {
-  background: #14532d;
-  color: var(--color-foreground);
+.controls sakuga-toggle[data-testid="mode-toggle-btn"] {
+  margin-top: 4px;
 }
 
 .hint {
@@ -452,21 +370,10 @@ body {
   color: var(--color-muted-foreground);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .controls button {
-    transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease),
-      box-shadow var(--motion-fast) var(--motion-ease);
-  }
-
-  .controls button:hover,
-  .controls button:active {
-    transform: none;
-    scale: none;
-  }
-}
-
 @media (max-width: 480px) {
-  .controls button {
+  .controls sakuga-button,
+  .controls sakuga-toggle {
     flex: 1 1 100%;
+    justify-self: center;
   }
 }

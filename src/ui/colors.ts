@@ -4,12 +4,12 @@
  * Blue body, yellow head, and red food stay clearly separable per design spec.
  */
 export const COLORS = {
-  /** Empty cell background. */
-  board: '#0a0f1a',
+  /** Empty cell background (dark inset against light cabinet chrome). */
+  board: '#080d18',
   /** 1px grid lines. */
-  grid: '#1e293b',
+  grid: '#1a2438',
   /** Outer frame of the board. */
-  border: '#334155',
+  border: '#3d4f72',
   /** Snake body segments. */
   body: '#3b82f6',
   /** Snake head fill. */
