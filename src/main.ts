@@ -9,7 +9,8 @@ import { createSessionId } from './platform/session';
 import { createLocalStorageAdapter } from './platform/storage';
 import { hasExplicitTickMs, parseMaxCalls, parseMode, tickMsForMode } from './platform/urlParams';
 import { buildAgentSnapshot, exposeAgentState, exposeTestState } from './testBridge';
-import { createAgentPanel } from './ui/agentPanel';
+import { createAgentTheater } from './ui/agentTheater';
+import { triggerAcceptFlash } from './ui/effects';
 import { bindKeyboard } from './ui/keyboard';
 import { createHud } from './ui/hud';
 import { draw } from './ui/renderer';
@@ -24,6 +25,8 @@ function boot(): void {
     console.error('[snake] board canvas is missing');
     return;
   }
+
+  ctx.imageSmoothingEnabled = false;
 
   const search = location.search;
   let currentMode = parseMode(search);
@@ -43,7 +46,7 @@ function boot(): void {
   let sessionId = createSessionId();
 
   const hud = createHud(document);
-  const agentPanel = createAgentPanel(document);
+  const agentTheater = createAgentTheater(document);
 
   const viewOf = (): AgentStateView => ({
     snake: state.snake,
@@ -57,7 +60,7 @@ function boot(): void {
     draw(ctx, state);
     hud.update(state);
     hud.setMode(currentMode);
-    agentPanel.update(buildAgentSnapshot(loop));
+    agentTheater.update(buildAgentSnapshot(loop), { inFlight });
   };
 
   /** Starts one Jev request in the background; the tick loop never awaits it. */
@@ -92,7 +95,10 @@ function boot(): void {
       if (loop.mode !== 'human') {
         const candidate = readyDecision;
         readyDecision = null;
+        const hadAccepted =
+          candidate !== null && candidate.accepted === true && candidate.source === 'jev';
         applyDecision(state, loop, candidate);
+        if (hadAccepted) triggerAcceptFlash(document);
       }
       step(state);
       if (state.status === 'gameover') {
