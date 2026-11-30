@@ -1,24 +1,24 @@
 /**
- * Flat palette with a high contrast between every game element.
+ * Pixel-arcade palette with high contrast for vision harness screenshots.
  *
- * The three main colors (blue body, yellow head, red food) stay clearly
- * separated for both vision models and models that only reason about
- * shapes, so the board can be read reliably from a screenshot.
+ * Blue body, yellow head, and red food stay clearly separable per design spec.
  */
 export const COLORS = {
   /** Empty cell background. */
-  board: '#111827',
+  board: '#0a0f1a',
   /** 1px grid lines. */
-  grid: '#1f2937',
-  /** Outer frame of the board, slightly brighter than the grid lines. */
-  border: '#4b5563',
+  grid: '#1e293b',
+  /** Outer frame of the board. */
+  border: '#334155',
   /** Snake body segments. */
   body: '#3b82f6',
-  /** Snake head. */
+  /** Snake head fill. */
   head: '#facc15',
-  /** Eyes of the snake head. */
-  eye: '#000000',
-  /** Food pellet. */
+  /** Head eye pixels. */
+  eye: '#0a0f1a',
+  /** Pixel highlight on filled cells (top-left edge). */
+  highlight: 'rgba(255,255,255,0.18)',
+  /** Food block. */
   food: '#ef4444',
 } as const;
 
@@ -28,14 +28,8 @@ export const CANVAS_SIZE = 600;
 /** Size of a single board cell in pixels. */
 export const CELL_SIZE = 30;
 
-/** Radius used for the rounded body and head rectangles. */
-export const CORNER_RADIUS = 6;
+/** Inset from cell edge for drawn pixels (full cell minus this on each side). */
+export const CELL_INSET = 1;
 
-/** Gap kept between the snake segments and the cell border. */
-export const CELL_PADDING = 2;
-
-/** Radius of the food pellet. */
-export const FOOD_RADIUS = 9;
-
-/** Radius of a single eye of the snake head. */
-export const EYE_RADIUS = 2.6;
+/** Food block size in pixels (centered in cell). */
+export const FOOD_PIXEL_SIZE = 9;

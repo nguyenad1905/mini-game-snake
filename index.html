@@ -5,59 +5,95 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Snake game on a 20x20 grid, built with TypeScript and Canvas." />
     <title>Snake - Mini Game Snake</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <main class="app">
-      <h1 class="title">Snake</h1>
-
-      <header class="hud">
-        <div class="stat">
-          <span class="stat__label">Score</span>
-          <span class="stat__value" data-testid="score">0</span>
-        </div>
-        <div class="stat">
-          <span class="stat__label">High score</span>
-          <span class="stat__value" data-testid="high-score">0</span>
-        </div>
-        <div class="stat">
-          <span class="stat__label">Status</span>
-          <span class="stat__value" data-testid="game-status" data-status="start">START</span>
+      <header class="arena-header">
+        <h1 class="title">Snake Agent Arena</h1>
+        <div class="hud">
+          <div class="stat">
+            <span class="stat__label">Score</span>
+            <span class="stat__value" data-testid="score">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">High score</span>
+            <span class="stat__value" data-testid="high-score">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">Status</span>
+            <span class="stat__value" data-testid="game-status" data-status="start">START</span>
+          </div>
         </div>
       </header>
 
-      <div class="board">
-        <canvas data-testid="board" width="600" height="600"></canvas>
+      <div class="play-area">
+        <section
+          class="agent-theater"
+          data-agent-phase="idle"
+          aria-label="Agent theater"
+        >
+          <article class="agent-theater__card" role="status" aria-atomic="true">
+            <p class="agent-theater__phase-label" aria-hidden="true">Agent tick</p>
+            <div class="agent-panel" aria-label="Agent decision panel">
+              <div class="agent-panel__row">
+                <span class="stat__label">Mode</span>
+                <span class="stat__value" data-testid="agent-mode">human</span>
+              </div>
+              <div class="agent-panel__row">
+                <span class="stat__label">Decision</span>
+                <span class="stat__value" data-testid="agent-decision">-</span>
+              </div>
+              <div class="agent-panel__row">
+                <span class="stat__label">Reason</span>
+                <span class="stat__value" data-testid="agent-reason">-</span>
+              </div>
+              <div class="agent-panel__row">
+                <span class="stat__label">Latency</span>
+                <span class="stat__value" data-testid="agent-latency">0 ms</span>
+              </div>
+              <p class="agent-panel__detail" data-testid="agent-detail">No decision yet</p>
+              <p class="agent-panel__detail" data-testid="agent-sent">Sent: -</p>
+            </div>
+          </article>
+
+          <div class="agent-tick-log" aria-label="Decision history">
+            <ul class="agent-tick-log__list"></ul>
+          </div>
+        </section>
+
+        <section class="game-viewport" aria-label="Game viewport">
+          <div class="cabinet">
+            <div class="cabinet__screen cabinet__screen--scanline">
+              <canvas data-testid="board" width="600" height="600"></canvas>
+              <span class="cabinet__flash" hidden aria-hidden="true"></span>
+            </div>
+          </div>
+
+          <div class="controls">
+            <button type="button" data-testid="start-btn">Start</button>
+            <button type="button" data-testid="pause-btn">Pause</button>
+            <button type="button" data-testid="restart-btn">Restart</button>
+            <button
+              type="button"
+              data-testid="mode-toggle-btn"
+              aria-pressed="false"
+              data-mode="human"
+            >
+              Mode: Human
+            </button>
+          </div>
+        </section>
       </div>
 
-      <div class="controls">
-        <button type="button" data-testid="start-btn">Start</button>
-        <button type="button" data-testid="pause-btn">Pause</button>
-        <button type="button" data-testid="restart-btn">Restart</button>
-        <button type="button" data-testid="mode-toggle-btn" aria-pressed="false" data-mode="human">Mode: Human</button>
-      </div>
-
-      <section class="agent-panel" aria-label="Agent decision panel">
-        <div class="agent-panel__row">
-          <span class="stat__label">Mode</span>
-          <span class="stat__value" data-testid="agent-mode">human</span>
-        </div>
-        <div class="agent-panel__row">
-          <span class="stat__label">Decision</span>
-          <span class="stat__value" data-testid="agent-decision">-</span>
-        </div>
-        <div class="agent-panel__row">
-          <span class="stat__label">Reason</span>
-          <span class="stat__value" data-testid="agent-reason">-</span>
-        </div>
-        <div class="agent-panel__row">
-          <span class="stat__label">Latency</span>
-          <span class="stat__value" data-testid="agent-latency">0 ms</span>
-        </div>
-        <p class="agent-panel__detail" data-testid="agent-detail">No decision yet</p>
-        <p class="agent-panel__detail" data-testid="agent-sent">Sent: -</p>
-      </section>
-
-      <p class="hint">Arrow keys or WASD to move &middot; Space to pause or resume &middot; R to restart</p>
+      <p class="hint">
+        Arrow keys or WASD to move &middot; Space to pause or resume &middot; R to restart
+      </p>
     </main>
 
     <script type="module" src="/src/main.ts"></script>
