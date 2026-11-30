@@ -349,11 +349,24 @@ body {
   border: 1px solid var(--color-border);
   border-radius: 4px;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 4px 0 rgba(0, 0, 0, 0.35),
+    0 6px 14px rgba(0, 0, 0, 0.38);
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    transform 80ms var(--motion-ease);
 }
 
 .controls button:hover {
-  border-color: var(--color-secondary);
+  border-color: color-mix(in srgb, var(--color-secondary) 75%, #fff 25%);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 5px 0 rgba(0, 0, 0, 0.32),
+    0 10px 22px rgba(0, 0, 0, 0.45);
 }
 
 .controls button:focus-visible {
@@ -362,7 +375,52 @@ body {
 }
 
 .controls button:active {
-  transform: translateY(1px);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 0 rgba(0, 0, 0, 0.25);
+  transition-duration: 80ms;
+}
+
+.controls button:active:not(:disabled) {
+  scale: 0.98;
+}
+
+.controls button[data-testid="start-btn"]:hover {
+  border-color: var(--color-secondary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 5px 0 rgba(0, 0, 0, 0.32),
+    0 10px 22px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(37, 99, 235, 0.45);
+}
+
+.controls button[data-testid="pause-btn"]:hover {
+  border-color: #facc15;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 5px 0 rgba(0, 0, 0, 0.32),
+    0 10px 22px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(250, 204, 21, 0.4);
+}
+
+.controls button[data-testid="restart-btn"]:hover {
+  border-color: var(--color-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 5px 0 rgba(0, 0, 0, 0.32),
+    0 10px 22px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(220, 38, 38, 0.42);
+}
+
+.controls button[data-testid="mode-toggle-btn"]:hover {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 5px 0 rgba(0, 0, 0, 0.32),
+    0 10px 22px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(34, 197, 94, 0.38);
 }
 
 .controls button[data-testid="start-btn"] {
@@ -392,6 +450,19 @@ body {
   text-align: center;
   font-size: 16px;
   color: var(--color-muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controls button {
+    transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease);
+  }
+
+  .controls button:hover,
+  .controls button:active {
+    transform: none;
+    scale: none;
+  }
 }
 
 @media (max-width: 480px) {
